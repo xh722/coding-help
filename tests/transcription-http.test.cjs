@@ -6,6 +6,13 @@ const http = require('node:http');
 const { createLocalHttpTranscriptionProvider } = require('../packages/providers/transcription-http.cjs');
 
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+const waitFor = async (predicate) => {
+  for (let i = 0; i < 50; i++) {
+    if (predicate()) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.ok(predicate(), 'condition was not reached');
+};
 
 function fetchResponse(body, options = {}) {
   return new Response(JSON.stringify(body), { status: options.status || 200, headers: { 'content-type': 'application/json' } });
@@ -38,6 +45,139 @@ test('provider posts a bounded PCM WAV and emits validated final text', async ()
   assert.equal(events[0].text, 'hello from local whisper'); assert.equal(events[0].provider, 'local-http'); assert.equal(events[0].demo, false);
   assert.deepEqual(provider.getAudioStats(), { bytes: 4, chunks: 1 });
   provider.stop(); assert.deepEqual(provider.getAudioStats(), { bytes: 0, chunks: 0 });
+});
+
+test('provider streams bounded overlapping windows and merges partial text before final', async () => {
+  const calls = [];
+  const responses = ['hello world', 'world again', 'again now'];
+  const provider = createLocalHttpTranscriptionProvider({
+    endpoint: 'http://127.0.0.1:43123/transcribe',
+    segmentDurationMs: 1000,
+    overlapDurationMs: 250,
+    fetchImpl: async (_url, options) => {
+      calls.push(options.body);
+      return fetchResponse({ text: responses[calls.length - 1] });
+    },
+  });
+  const events = [];
+  provider.start({ emit: (event) => events.push(event) });
+  provider.setAudioFormat({ sampleRate: 4, channels: 1, bitsPerSample: 16, format: 'pcm_s16le' });
+
+  assert.equal(provider.pushAudio(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8])), true);
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].readUInt32LE(40), 8);
+  assert.deepEqual([...calls[0].subarray(44, 52)], [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(events.map((event) => [event.type, event.text]), [['transcript.partial', 'hello world']]);
+
+  assert.equal(provider.pushAudio(Uint8Array.from([9, 10, 11, 12, 13, 14, 15, 16])), true);
+  await flush();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].readUInt32LE(40), 10);
+  assert.deepEqual([...calls[1].subarray(44, 54)], [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.deepEqual(events.map((event) => event.text), ['hello world', 'hello world again']);
+
+  assert.equal(provider.pushAudio(Uint8Array.from([17, 18, 19, 20])), true);
+  await provider.finishAudio();
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].readUInt32LE(40), 6);
+  assert.deepEqual([...calls[2].subarray(44, 50)], [15, 16, 17, 18, 19, 20]);
+  assert.deepEqual(events.map((event) => [event.type, event.text]), [
+    ['transcript.partial', 'hello world'],
+    ['transcript.partial', 'hello world again'],
+    ['transcript.final', 'hello world again now'],
+  ]);
+  assert.deepEqual(provider.getAudioStats(), { bytes: 20, chunks: 3 });
+  provider.stop();
+});
+
+test('provider serializes streaming windows and deduplicates Chinese overlap', async () => {
+  const pending = [];
+  let active = 0;
+  let maxActive = 0;
+  const provider = createLocalHttpTranscriptionProvider({
+    endpoint: 'http://127.0.0.1:43123/transcribe',
+    segmentDurationMs: 1000,
+    overlapDurationMs: 250,
+    fetchImpl: async () => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      const response = await new Promise((resolve) => pending.push(resolve));
+      active--;
+      return fetchResponse({ text: response });
+    },
+  });
+  const events = [];
+  provider.start({ emit: (event) => events.push(event) });
+  provider.setAudioFormat({ sampleRate: 4, channels: 1, bitsPerSample: 16, format: 'pcm_s16le' });
+  assert.equal(provider.pushAudio(new Uint8Array(16)), true);
+  await waitFor(() => pending.length === 1);
+  assert.equal(pending.length, 1);
+  pending.shift()('状态解释对应评测器');
+  await waitFor(() => pending.length === 1);
+  assert.equal(pending.length, 1);
+  assert.equal(maxActive, 1);
+  const completion = provider.finishAudio();
+  pending.shift()('对应评测器部分匹配');
+  await completion;
+  assert.deepEqual(events.map((event) => [event.type, event.text]), [
+    ['transcript.partial', '状态解释对应评测器'],
+    ['transcript.final', '状态解释对应评测器部分匹配'],
+  ]);
+  provider.stop();
+});
+
+test('provider cancels a slow request when the bounded streaming queue is full', async () => {
+  let aborted = false;
+  const provider = createLocalHttpTranscriptionProvider({
+    endpoint: 'http://127.0.0.1:43123/transcribe',
+    segmentDurationMs: 1000,
+    overlapDurationMs: 0,
+    maxPendingSegments: 1,
+    fetchImpl: async (_url, options) => new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => {
+      aborted = true;
+      reject(Object.assign(new Error('private slow model'), { name: 'AbortError' }));
+    }, { once: true })),
+  });
+  const events = [];
+  provider.start({ emit: (event) => events.push(event) });
+  provider.setAudioFormat({ sampleRate: 4, channels: 1, bitsPerSample: 16, format: 'pcm_s16le' });
+  assert.equal(provider.pushAudio(new Uint8Array(8)), true);
+  await flush();
+  assert.equal(provider.pushAudio(new Uint8Array(8)), false);
+  await waitFor(() => aborted);
+  assert.equal(events.at(-1).type, 'transcript.error');
+  assert.equal(events.at(-1).code, 'TRANSCRIPTION_BACKPRESSURE');
+  assert.doesNotMatch(JSON.stringify(events), /private|slow model/);
+  provider.stop();
+});
+
+test('provider rejects unsafe streaming window configuration', () => {
+  const base = { endpoint: 'http://127.0.0.1:43123/transcribe' };
+  assert.throws(() => createLocalHttpTranscriptionProvider({ ...base, segmentDurationMs: 499 }), /segment duration/i);
+  assert.throws(() => createLocalHttpTranscriptionProvider({ ...base, segmentDurationMs: 1000, overlapDurationMs: 1000 }), /overlap duration/i);
+  assert.throws(() => createLocalHttpTranscriptionProvider({ ...base, maxPendingSegments: 0 }), /pending segment/i);
+});
+
+test('provider bounds the transcript accumulated across streaming windows', async () => {
+  let calls = 0;
+  const provider = createLocalHttpTranscriptionProvider({
+    endpoint: 'http://127.0.0.1:43123/transcribe',
+    segmentDurationMs: 1000,
+    overlapDurationMs: 0,
+    maxPendingSegments: 16,
+    fetchImpl: async () => fetchResponse({ text: String.fromCharCode(97 + calls++).repeat(20000) }),
+  });
+  const events = [];
+  provider.start({ emit: (event) => events.push(event) });
+  provider.setAudioFormat({ sampleRate: 4, channels: 1, bitsPerSample: 16, format: 'pcm_s16le' });
+  assert.equal(provider.pushAudio(new Uint8Array(48)), true);
+  await provider.finishAudio();
+  assert.equal(calls, 5);
+  assert.equal(events.at(-1).type, 'transcript.error');
+  assert.equal(events.at(-1).code, 'TRANSCRIPTION_BAD_RESPONSE');
+  assert.equal(events.some((event) => event.type === 'transcript.final'), false);
+  provider.stop();
 });
 
 test('response, timeout and network errors are static and do not leak bodies or URLs', async () => {
@@ -144,6 +284,7 @@ test('valid silence produces no fabricated transcript and format changes cannot 
   provider.stop(); events.length = 0; provider.start({ emit: (e) => events.push(e) }); provider.pushAudio(new Uint8Array(2));
   await provider.finishAudio(); assert.equal(provider.getState(), 'completed');
   assert.equal(events.some((e) => ['transcript.final', 'transcript.error'].includes(e.type)), false);
+  assert.deepEqual(events.map((event) => event.type), ['transcript.empty']);
   provider.stop();
 });
 
