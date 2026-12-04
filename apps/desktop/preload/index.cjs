@@ -16,7 +16,7 @@ const SCHEMAS = Object.freeze({
   'audio.system-chunk': { required: ['captureId', 'sequence', 'data'], fields: { captureId: 'string', sequence: 'number', data: 'pcm' } },
   'audio.system-failed': { required: ['captureId', 'code'], fields: { captureId: 'string', code: 'string' } },
   'audio.get-system-capabilities': { required: [], fields: {} },
-  'overlay.set-visible': { required: ['visible'], fields: { visible: 'boolean' } }, 'overlay.set-bounds': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } }, 'app.get-version': { required: [], fields: {} },
+  'overlay.set-visible': { required: ['visible'], fields: { visible: 'boolean' } }, 'overlay.set-bounds': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } }, 'capabilities.get': { required: [], fields: { deep: 'boolean' } }, 'app.get-version': { required: [], fields: {} },
 });
 function validateCommand(name, payload) {
   const schema = Object.hasOwn(SCHEMAS, name) ? SCHEMAS[name] : null; if (!schema) return { ok: false, error: `Unknown command: ${name}` };

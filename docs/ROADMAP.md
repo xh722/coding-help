@@ -19,12 +19,14 @@
 - [x] **3d. OCR 合成图回归与结果生命周期**：`ocr:verify` 使用固定合成 PNG 运行真实 Tesseract，只输出字符数/耗时/匹配状态；主进程拒绝并发 OCR，失败后允许下一次重试。
 - [ ] **4. 具体本地 ASR 模型服务**：在用户授权并部署 Whisper/Vosk 等模型服务后，接入已完成的 loopback 协议并验证语言、延迟和错误恢复；`faster-whisper tiny` 已用一份带逐字参考文本的授权中文 WAV 完成真实模型和 loopback 验证，但该样本 CER `0.5676`、WER `3.0`，识别质量和多样本稳定性仍未通过。
 - [x] **4a. 实时分段 ASR 传输**：loopback provider 按 5 秒窗口、500ms 音频重叠串行请求，录音中输出累计 partial、停止时输出去重 final；待处理窗口、累计文本、超时和停止取消均有硬上限。实际模型部署和识别质量仍属于 4 的待办。
+- [x] **4b. 流式转写 UI 与历史边界**：partial 在 Dashboard 中更新单一实时行，final 到达时替换临时行；partial 不写入会话历史，避免累计文本造成长会话膨胀；`smoke:streaming` 提供有 fake ASR 的 Electron 回归入口。
 - [ ] **5. 真实硬件验收**：在授权 Linux/Windows/macOS 设备验证权限、设备切换、拔插、暂停恢复和长时间运行。
 - [ ] **6. Windows 动态行为对照**：使用授权 Windows 虚拟机运行原版 preflight，记录 agent、采集和网络边界；当前环境跳过。
 - [x] **7. 离线更新适配器**：本地 manifest、GPG detached signature、归档哈希、tar 路径检查、原子 current/previous 切换和 rollback 已完成；原版更新服务器兼容仍待动态证据。
 - [x] **7a. 离线更新真实运行时回归**：`update:verify` 在隔离临时目录生成一次性 GPG key，使用真实 `gpg`/`tar` 验证两版 manifest、签名、归档哈希、安装和 `current/previous` 回滚；不接触生产密钥或网络。
 - [x] **7b. 本地能力诊断**：`local:preflight` 汇总 OCR、音频硬件、ASR 模型和更新工具状态，使用固定状态码和脱敏 JSON；`--strict` 可作为本地发布前置门禁。
 - [x] **7c. 本地深度能力回归**：`local:preflight --deep` 在同一份脱敏报告中运行 OCR 合成图回归和离线更新安装/回滚回归，区分工具可用与端到端回归状态；ASR 模型和物理音频仍按真实环境单独验收。
+- [x] **7d. Dashboard 本地能力诊断**：新增 `capabilities.get` IPC 和 Local capabilities 卡片，显示 OCR、音频、ASR、离线更新状态；ASR 缺失模型时提示 `WHISPER_MODEL` 与 loopback 配置，不输出敏感路径。
 
 - [ ] **Windows 动态验证**：使用授权 Windows x64 虚拟机运行 `tools/windows-dynamic-preflight.ps1`，再观察原版安装器、`interviewcoder.exe`、`agent-windows.exe`、录音/屏幕采集、stdin/stdout 协议和网络边界。
   - 状态：已记录，当前跳过。

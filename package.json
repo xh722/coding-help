@@ -8,6 +8,7 @@
     "check": "node tools/check-js.cjs",
     "start": "electron .",
     "smoke": "node tools/electron-smoke.cjs",
+    "smoke:streaming": "node tools/electron-streaming-smoke.cjs",
     "build:linux": "node tools/build-linux-bundle.cjs",
     "check:linux-bundle": "node tools/check-linux-bundle.cjs",
     "build:deb": "node tools/build-linux-deb.cjs",

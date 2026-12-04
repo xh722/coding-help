@@ -87,6 +87,18 @@ test('main composes transcription events and enforces secure windows', async (t)
   assert.deepEqual(created[0].options.webPreferences, { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: require('node:path').join(require('node:path').dirname(__dirname), 'apps/desktop/preload/index.cjs') });
 });
 
+test('main exposes sanitized local capability diagnostics', async () => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const calls = [];
+  const deps = createAppDependencies({ capabilityProbe: (request) => { calls.push(request); return { ok: false, code: 'CAPABILITIES_PARTIAL', summary: { checked: 1, ready: 0, unavailable: 0, needs_configuration: 1 }, checks: { asr: { status: 'needs_configuration', code: 'ASR_MODEL_MISSING', message: 'model path is required' } } }; } });
+  const report = await deps.router.dispatch('capabilities.get', { deep: true }, { source: 'renderer', windowId: 1 });
+  assert.equal(report.ok, true);
+  assert.equal(report.report.code, 'CAPABILITIES_PARTIAL');
+  assert.equal(report.report.checks.asr.code, 'ASR_MODEL_MISSING');
+  assert.deepEqual(calls, [{ deep: true }]);
+  await deps.shutdown();
+});
+
 test('main OCR captures the primary display in memory and broadcasts only the result', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const events = [];
@@ -305,12 +317,14 @@ test('main persists session lifecycle and provider events through the session AP
     clock: () => 10,
   });
   await deps.router.dispatch('session.start', { title: 'Persisted interview' }, { source: 'renderer', windowId: 1 });
+  provider.emit({ type: 'transcript.partial', text: 'partial answer', timestamp: 10.5 });
   provider.emit({ type: 'transcript.final', text: 'answer', timestamp: 11 });
   await deps.router.dispatch('session.pause', {}, { source: 'renderer', windowId: 1 });
   await deps.router.dispatch('session.resume', {}, { source: 'renderer', windowId: 1 });
   await deps.router.dispatch('session.stop', {}, { source: 'renderer', windowId: 1 });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(persisted[0].type, 'session.created');
+  assert.equal(persisted.some((event) => event.type === 'transcript.partial'), false);
   assert.deepEqual(persisted.slice(1).map((event) => event.type), [
     'audio.started', 'capture.started', 'transcript.final', 'suggestion', 'audio.paused', 'session.paused', 'audio.resumed', 'session.resumed', 'audio.stopped', 'session.stopped', 'capture.stopped',
   ]);

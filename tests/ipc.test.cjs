@@ -11,7 +11,7 @@ test('allowlist contains every renderer command', () => {
     'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
     'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
-    'overlay.set-visible', 'overlay.set-bounds', 'app.get-version',
+    'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
   ]);
   assert.equal(Object.isFrozen(SCHEMAS), true);
   assert.equal(Object.isFrozen(SCHEMAS['session.start']), true);
@@ -31,6 +31,13 @@ test('session.start rejects missing metadata title and unknown fields', () => {
   assert.equal(validateCommand('session.start', {}).ok, false);
   assert.equal(validateCommand('session.start', { title: 'demo' }).ok, true);
   assert.equal(validateCommand('session.start', { title: 'demo', extra: true }).ok, false);
+});
+
+test('capabilities.get accepts only the optional deep flag', () => {
+  assert.equal(validateCommand('capabilities.get', {}).ok, true);
+  assert.equal(validateCommand('capabilities.get', { deep: true }).ok, true);
+  assert.equal(validateCommand('capabilities.get', { deep: 'yes' }).ok, false);
+  assert.equal(validateCommand('capabilities.get', { extra: true }).ok, false);
 });
 
 test('dispatch validates and passes a safe context to the handler', async () => {

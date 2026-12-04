@@ -20,6 +20,7 @@ const { createLocalTranscriptionProvider } = require('../../../packages/provider
 const { createSuggestionProvider } = require('../../../packages/providers/suggestions.cjs');
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
+const { buildReport: buildCapabilityReport } = require('../../../tools/local-capability-preflight.cjs');
 
 const DEFAULT_VERSION = '0.1.0';
 function memoryStore() { let value = null; return { read: () => value, write: (next) => { value = structuredClone(next); }, clear: () => { value = null; } }; }
@@ -103,6 +104,7 @@ function createAppDependencies(options = {}) {
   let apiSessionId = null;
   let persistenceQueue = Promise.resolve();
   function persistEvent(event) {
+    if (event?.type === 'transcript.partial') return;
     const token = auth.getSession?.()?.accessToken;
     if (!apiSessionId || !token || typeof sessionApi.append !== 'function') return;
     const id = apiSessionId;
@@ -167,6 +169,7 @@ function createAppDependencies(options = {}) {
     return next;
   };
   const suggestions = options.suggestions || createSuggestionProvider();
+  const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({ deep: request.deep === true }));
   const electron = options.electron || null;
   const desktopCapturer = options.desktopCapturer || electron?.desktopCapturer;
   const systemAudio = options.systemAudio || createSystemAudioCapabilityProvider({ platform: process.platform, desktopCapturer });
@@ -453,6 +456,10 @@ function createAppDependencies(options = {}) {
     'audio.system-chunk': (payload) => audio.push?.(payload) || { ok: true, accepted: false },
     'audio.system-failed': (payload) => audio.fail?.(payload) || { ok: true, accepted: false },
     'audio.get-system-capabilities': () => systemAudio.probe(),
+    'capabilities.get': ({ deep }) => {
+      try { return { ok: true, report: capabilityProbe({ deep: deep === true }) }; }
+      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {} } }; }
+    },
     'session.list': async () => { await persistenceQueue; const token = auth.getSession?.()?.accessToken; if (!token || typeof sessionApi.list !== 'function') return []; try { return await sessionApi.list(token); } catch { return []; } },
     'session.export': async () => {
       await persistenceQueue;

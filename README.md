@@ -16,7 +16,7 @@
 | 本地登录 | 已完成 | 仅接受演示账户，支持刷新、退出和过期 token |
 | 本地 API | 已完成 | loopback 绑定、登录、刷新、用户、会话历史、事件、结构化错误；会话/事件可持久化恢复 |
 | 会话状态机 | 已完成 | idle、active、paused、stopped；支持停止后再次开始，音频错误会停止并提示；生命周期事件写入历史记录 |
-| 本地转写 provider | 已完成（演示 + 可选实时 loopback ASR） | 默认只显示 PCM 统计；配置 `CODING_HELP_TRANSCRIPTION_URL` 后按 5 秒窗口、500ms 重叠串行发送 PCM WAV，录音中输出去重 partial、停止时输出 final；可选 supervisor 负责本地服务健康检查、有限重试和退出清理 |
+| 本地转写 provider | 已完成（演示 + 可选实时 loopback ASR） | 默认只显示 PCM 统计；配置 `CODING_HELP_TRANSCRIPTION_URL` 后按 5 秒窗口、500ms 重叠串行发送 PCM WAV，录音中输出去重 partial、停止时输出 final；partial 只做临时 UI 更新，final 才写入历史；可选 supervisor 负责本地服务健康检查、有限重试和退出清理 |
 | 平台中立音频 provider | 已完成 | 可在 Dashboard 选择本地 PCM WAV，完整帧分块、暂停/恢复、输入统计和错误清理 |
 | 本地建议 provider | 已完成 | 根据最后一条转写生成本地建议，不访问网络 |
 | 屏幕枚举 | 已完成 | 通过 Electron `screen` 枚举显示器，`desktopCapturer` 获取屏幕图像 |
@@ -26,6 +26,7 @@
 | 系统音频采集 | 已实现，平台硬件待验 | Dashboard 选择后，Start 触发 `getDisplayMedia({video:true,audio:true})`；立即停止视频轨道，只把单声道 PCM 送入现有 ASR；Windows/Linux/macOS 权限和真实回放仍待验 |
 | 系统音频能力探测 | 已完成 | 只读检查 Electron/平台路径和桌面源；实际采集另有独立 display-capture 权限和音频生命周期 |
 | 本地能力诊断 | 已完成 | `npm run local:preflight -- --json` 汇总 OCR、音频硬件、ASR 模型和 GPG/TAR 工具状态；增加 `--deep` 可真实运行 OCR 合成图与离线更新回归；结果按 ready、unavailable、needs_configuration 分级，不读取网络或输出敏感路径 |
+| Dashboard 能力诊断 | 已完成 | 启动后显示 OCR、音频、ASR 和离线更新状态；ASR 缺失模型时给出 `WHISPER_MODEL` 与 loopback 配置提示，可手动刷新 |
 | 真实云端 AI/账户/订阅 | 未完成 | 原版服务端逻辑不在安装包中，无法从客户端完整恢复 |
 | 原版自动更新链 | 未完成 | 只保留静态逆向证据，未接入原版更新源 |
 | Linux x64 桌面 bundle / Debian 包 | 已完成，签名待做 | 可复现复制 Electron runtime + 本地应用，生成 SHA-256 manifest，并可生成 Debian x64 包；不包含原版安装器或 native 文件 |
@@ -101,7 +102,7 @@ Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并�
 1. 登录本地账户。
 2. 填写会话标题、语言和备注。
 3. 点击 `Start` 创建会话。
-4. 观察 transcript partial/final 事件和本地 suggestion。
+4. 观察 transcript partial/final 事件和本地 suggestion；实时 partial 会更新同一行，停止后只保留 final。
 5. 点击 `Pause`、`Resume` 和 `Stop` 验证状态转换。
 6. 打开 Overlay，观察 Local Mode 指示器和会话状态。
 7. 使用 `Take screenshot` 测试显示器枚举和截图 IPC；该路径会显示在 Dashboard 的 Latest screenshot 区域。
@@ -109,7 +110,7 @@ Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并�
 9. 选择 `Use system audio` 后点击 `Start`，系统会请求显示/系统音频权限；应用立即停止视频轨道，只采集回放音频并送入当前转写 provider。Linux 需要 PipeWire/桌面选择器，Windows/macOS 需要对应系统权限。
 10. 在 Saved sessions 中点击 `Export backup` 导出全部本地会话；点击 `Import backup` 可从 JSON 恢复，冲突 ID 会整批拒绝；单个会话仍可用 `Export JSON` 导出。
 
-默认使用三秒演示 PCM；也可以点击 `Choose WAV file` 读取本地文件、`Use microphone` 选择麦克风，或 `Use system audio` 采集系统回放。选择和刷新设备不会录音；系统设备变化会自动刷新列表，已拔出的设备会回退到 Default microphone 并提示。点击 `Start` 后才申请麦克风或 display-capture 权限。`Pause` 释放音轨，`Resume` 重新采集；停止、刷新和退出登录均结束采集。默认转写是演示输出；配置本机 ASR loopback 服务后才会执行实际识别。详细用法、权限排错、格式限制和隐私说明见 [音频输入指南](docs/audio-input.md)。
+默认使用三秒演示 PCM；也可以点击 `Choose WAV file` 读取本地文件、`Use microphone` 选择麦克风，或 `Use system audio` 采集系统回放。选择和刷新设备不会录音；系统设备变化会自动刷新列表，已拔出的设备会回退到 Default microphone 并提示。点击 `Start` 后才申请麦克风或 display-capture 权限。`Pause` 释放音轨，`Resume` 重新采集；停止、刷新和退出登录均结束采集。默认转写是演示输出；配置本机 ASR loopback 服务后才会执行实际识别。Dashboard 的 `Local capabilities` 卡片可以刷新 OCR、音频、ASR 和离线更新诊断；partial 只在界面暂存，final 才进入历史。详细用法、权限排错、格式限制和隐私说明见 [音频输入指南](docs/audio-input.md)。
 
 会话备份格式、隐私清理、导入冲突和恢复边界见 [本地会话备份](docs/session-backup.md)。
 
@@ -159,8 +160,10 @@ npm test
 - 离线更新回归探针；`npm run update:verify -- --json` 在隔离临时目录生成一次性 GPG key，使用真实 `gpg`/`tar` 验证两版 manifest、签名、归档哈希、安装和 `current/previous` 回滚，不输出指纹、路径或私钥，也不访问网络。
 - 本地能力诊断；`npm run local:preflight -- --json` 一次汇总 OCR、音频、ASR 和更新工具预检。增加 `--deep` 会在同一份脱敏报告中真实运行 OCR 合成图与离线更新回归，并把结果放在 `checks.*.deep` 和 `regressions` 下；默认只生成诊断结果，增加 `--strict` 才会在存在未验证能力或深度回归失败时返回退出码 2。
 - loopback ASR 地址校验、PCM WAV 封装、5 秒实时窗口、500ms 音频重叠、中英文文本去重、串行请求、慢模型背压、累计文本上限、超时、停止取消和错误脱敏。
+- Dashboard 实时转写渲染使用单独的 timeline 状态，累计 partial 更新同一行，final 替换临时行并限制界面条目数；partial 不写入会话历史，避免长会话重复保存累计文本。`tests/transcript-renderer.test.cjs` 覆盖替换、排序和上限。
+- `npm run smoke:streaming` 在有显示服务的环境中启动本地 fake ASR，验证真实 Electron partial 单行更新、final 替换和 final-only 历史；无显示服务时返回未验证，不伪造通过。
 
-`npm run smoke` 使用真实 Electron 运行桌面流程（需要显示服务；无显示器的 Linux 使用 `xvfb-run -a npm run smoke`）。命令必须从仓库根目录执行；如果当前终端不在仓库目录，使用 `npm --prefix /path/to/coding-help run smoke`。文件选择器返回合成 WAV；麦克风由 Chromium 合成媒体设备提供，经过真实 AudioWorklet、Preload 和主进程验证。覆盖采集、暂停释放、恢复重连、停止、刷新、退出登录，以及摄像头/Overlay/非采集状态拒绝。不录制物理麦克风，不跳过权限处理。系统音频需要真实桌面回放和平台权限，OCR 需要 `tesseract` 及 `chi_sim`/`eng` 数据，自动化测试不会伪造这两类硬件/可执行文件。
+`npm run smoke` 使用真实 Electron 运行桌面流程（需要显示服务；无显示器的 Linux 使用 `xvfb-run -a npm run smoke`）。`npm run smoke:streaming` 使用本地 fake ASR 专门验证流式 partial/final 生命周期。命令必须从仓库根目录执行；如果当前终端不在仓库目录，使用 `npm --prefix /path/to/coding-help run smoke`。文件选择器返回合成 WAV；麦克风由 Chromium 合成媒体设备提供，经过真实 AudioWorklet、Preload 和主进程验证。覆盖采集、暂停释放、恢复重连、停止、刷新、退出登录，以及摄像头/Overlay/非采集状态拒绝。不录制物理麦克风，不跳过权限处理。系统音频需要真实桌面回放和平台权限，OCR 需要 `tesseract` 及 `chi_sim`/`eng` 数据，自动化测试不会伪造这两类硬件/可执行文件。
 
 语法检查：
 
@@ -180,6 +183,7 @@ apps/desktop/
   renderer/
     index.html         Dashboard 页面
     app.js             登录、会话、事件渲染
+    transcript-renderer.js partial/final 时间线和实时行替换
     microphone.js      浏览器采集、设备列表和资源释放
     system-audio.js    getDisplayMedia 系统音频采集、视频轨道释放和资源清理
     pcm-worklet.js     音频下混、PCM 编码和分块
@@ -211,6 +215,9 @@ services/local-api/
 
 tests/
   *.test.cjs            Node 内置测试和 Electron 合约测试
+
+tools/
+  electron-streaming-smoke.cjs  本地 fake ASR 的 Electron 流式回归
 
 docs/
   local-rebuild-usage.md                       快速使用说明

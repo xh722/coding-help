@@ -6,7 +6,7 @@ const COMMANDS = Object.freeze([
   'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
   'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
-  'overlay.set-visible', 'overlay.set-bounds', 'app.get-version',
+  'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
 ]);
 
 const schemas = {
@@ -39,6 +39,7 @@ const schemas = {
   'capture.ocr-screen': { required: [], fields: {} },
   'overlay.set-visible': { required: ['visible'], fields: { visible: 'boolean' } },
   'overlay.set-bounds': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
+  'capabilities.get': { required: [], fields: { deep: 'boolean' } },
   'app.get-version': { required: [], fields: {} },
 };
 const SCHEMAS = Object.freeze(Object.fromEntries(Object.entries(schemas).map(([name, schema]) => [
