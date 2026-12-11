@@ -21,6 +21,7 @@ const { createSuggestionProvider } = require('../../../packages/providers/sugges
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
 const { buildReport: buildCapabilityReport } = require('../../../tools/local-capability-preflight.cjs');
+const { buildAsrDiagnostics } = require('../../../packages/core/asr-diagnostics.cjs');
 
 const DEFAULT_VERSION = '0.1.0';
 function memoryStore() { let value = null; return { read: () => value, write: (next) => { value = structuredClone(next); }, clear: () => { value = null; } }; }
@@ -128,6 +129,12 @@ function createAppDependencies(options = {}) {
     repositoryRoot: options.asrRepositoryRoot || path.resolve(__dirname, '../../..'),
     serverPath: options.asrServerPath || path.resolve(__dirname, '../../../services/local-asr/faster_whisper_server.py'),
   });
+  const asrDiagnosticsOptions = {
+    endpoint: configuredEndpoint,
+    command: configuredAsrCommand,
+    modelPath: options.whisperModel ?? process.env.WHISPER_MODEL,
+  };
+  const getAsrDiagnostics = () => buildAsrDiagnostics(asrDiagnosticsOptions);
   if (!asrSupervisor && configuredEndpoint && configuredAsrCommand) {
     try {
       asrSupervisor = createAsrSupervisor({ endpoint: configuredEndpoint, command: configuredAsrCommand, fetchImpl: options.asrHealthFetch || options.transcriptionFetch || globalThis.fetch, startupTimeoutMs: options.asrStartupTimeoutMs, healthIntervalMs: options.asrHealthIntervalMs, terminateTimeoutMs: options.asrTerminateTimeoutMs, maxRetries: options.asrMaxRetries });
@@ -457,8 +464,11 @@ function createAppDependencies(options = {}) {
     'audio.system-failed': (payload) => audio.fail?.(payload) || { ok: true, accepted: false },
     'audio.get-system-capabilities': () => systemAudio.probe(),
     'capabilities.get': ({ deep }) => {
-      try { return { ok: true, report: capabilityProbe({ deep: deep === true }) }; }
-      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {} } }; }
+      try {
+        const report = capabilityProbe({ deep: deep === true });
+        return { ok: true, report: { ...report, configuration: { ...(report?.configuration || {}), asr: getAsrDiagnostics() } } };
+      }
+      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {}, configuration: { asr: getAsrDiagnostics() } } }; }
     },
     'session.list': async () => { await persistenceQueue; const token = auth.getSession?.()?.accessToken; if (!token || typeof sessionApi.list !== 'function') return []; try { return await sessionApi.list(token); } catch { return []; } },
     'session.export': async () => {

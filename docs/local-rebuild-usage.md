@@ -25,6 +25,8 @@ npm run check:linux-bundle
 
 `npm run local:preflight -- --json` 汇总 OCR、音频硬件、ASR 模型和 GPG/TAR 工具状态。报告把每项标为 `ready`、`unavailable` 或 `needs_configuration`，默认只生成诊断结果；增加 `--strict` 才会在仍有未验证能力时返回退出码 2。该命令不联网、不打开录音流、不读取屏幕，也不会输出设备名、模型路径或异常正文。
 
+桌面 Dashboard 的 `Local capabilities` 卡片还包含 `Speech recognition setup`。它显示当前是 Demo 还是 Loopback ASR，endpoint 是否为本机地址，模型目录是否存在，以及服务命令是否配置；这些信息经过脱敏，只显示可执行文件名和本机 origin。点击 `Refresh diagnostics` 可在修改环境变量后重新检测，点击 `Copy startup command` 可复制通用启动示例。示例中的 `/path/to/model` 必须替换为用户自己的模型目录，面板不会自动下载或保存模型。
+
 需要同时验证本地 OCR 和离线更新链时，使用：
 
 ```bash

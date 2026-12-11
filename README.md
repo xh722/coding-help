@@ -26,7 +26,7 @@
 | 系统音频采集 | 已实现，平台硬件待验 | Dashboard 选择后，Start 触发 `getDisplayMedia({video:true,audio:true})`；立即停止视频轨道，只把单声道 PCM 送入现有 ASR；Windows/Linux/macOS 权限和真实回放仍待验 |
 | 系统音频能力探测 | 已完成 | 只读检查 Electron/平台路径和桌面源；实际采集另有独立 display-capture 权限和音频生命周期 |
 | 本地能力诊断 | 已完成 | `npm run local:preflight -- --json` 汇总 OCR、音频硬件、ASR 模型和 GPG/TAR 工具状态；增加 `--deep` 可真实运行 OCR 合成图与离线更新回归；结果按 ready、unavailable、needs_configuration 分级，不读取网络或输出敏感路径 |
-| Dashboard 能力诊断 | 已完成 | 启动后显示 OCR、音频、ASR 和离线更新状态；ASR 缺失模型时给出 `WHISPER_MODEL` 与 loopback 配置提示，可手动刷新 |
+| Dashboard 能力诊断 | 已完成 | 启动后显示 OCR、音频、ASR 和离线更新状态；ASR 设置区同时显示 Demo/Loopback 模式、回环地址、模型目录和服务命令状态，并提供通用启动命令复制按钮；可手动刷新，不输出自定义路径 |
 | 真实云端 AI/账户/订阅 | 未完成 | 原版服务端逻辑不在安装包中，无法从客户端完整恢复 |
 | 原版自动更新链 | 未完成 | 只保留静态逆向证据，未接入原版更新源 |
 | Linux x64 桌面 bundle / Debian 包 | 已完成，签名待做 | 可复现复制 Electron runtime + 本地应用，生成 SHA-256 manifest，并可生成 Debian x64 包；不包含原版安装器或 native 文件 |
@@ -111,6 +111,8 @@ Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并�
 10. 在 Saved sessions 中点击 `Export backup` 导出全部本地会话；点击 `Import backup` 可从 JSON 恢复，冲突 ID 会整批拒绝；单个会话仍可用 `Export JSON` 导出。
 
 默认使用三秒演示 PCM；也可以点击 `Choose WAV file` 读取本地文件、`Use microphone` 选择麦克风，或 `Use system audio` 采集系统回放。选择和刷新设备不会录音；系统设备变化会自动刷新列表，已拔出的设备会回退到 Default microphone 并提示。点击 `Start` 后才申请麦克风或 display-capture 权限。`Pause` 释放音轨，`Resume` 重新采集；停止、刷新和退出登录均结束采集。默认转写是演示输出；配置本机 ASR loopback 服务后才会执行实际识别。Dashboard 的 `Local capabilities` 卡片可以刷新 OCR、音频、ASR 和离线更新诊断；partial 只在界面暂存，final 才进入历史。详细用法、权限排错、格式限制和隐私说明见 [音频输入指南](docs/audio-input.md)。
+
+`Local capabilities` 下的 `Speech recognition setup` 会把 ASR 配置分成三部分：endpoint 是否为本机回环地址、`WHISPER_MODEL` 对应目录是否可用、服务命令是否已配置。面板只显示状态、服务可执行文件名和 `http://127.0.0.1:端口` 级别的地址，不显示模型路径、完整 argv、查询参数或响应内容。`Copy startup command` 复制的是通用示例，仍需按本机模型目录修改后再运行；复制按钮不可用时可直接展开命令文本手动复制。
 
 会话备份格式、隐私清理、导入冲突和恢复边界见 [本地会话备份](docs/session-backup.md)。
 

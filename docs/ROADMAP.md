@@ -27,6 +27,7 @@
 - [x] **7b. 本地能力诊断**：`local:preflight` 汇总 OCR、音频硬件、ASR 模型和更新工具状态，使用固定状态码和脱敏 JSON；`--strict` 可作为本地发布前置门禁。
 - [x] **7c. 本地深度能力回归**：`local:preflight --deep` 在同一份脱敏报告中运行 OCR 合成图回归和离线更新安装/回滚回归，区分工具可用与端到端回归状态；ASR 模型和物理音频仍按真实环境单独验收。
 - [x] **7d. Dashboard 本地能力诊断**：新增 `capabilities.get` IPC 和 Local capabilities 卡片，显示 OCR、音频、ASR、离线更新状态；ASR 缺失模型时提示 `WHISPER_MODEL` 与 loopback 配置，不输出敏感路径。
+- [x] **7e. ASR 配置诊断体验**：Dashboard 增加 Demo/Loopback 模式、回环 endpoint、模型目录和服务命令状态；提供通用启动命令复制按钮，诊断结果只暴露脱敏状态，不保存或下载模型。
 
 - [ ] **Windows 动态验证**：使用授权 Windows x64 虚拟机运行 `tools/windows-dynamic-preflight.ps1`，再观察原版安装器、`interviewcoder.exe`、`agent-windows.exe`、录音/屏幕采集、stdin/stdout 协议和网络边界。
   - 状态：已记录，当前跳过。

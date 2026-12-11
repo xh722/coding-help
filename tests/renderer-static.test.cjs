@@ -45,6 +45,10 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(read('index.html'), /id="capabilities-list"/);
   assert.match(read('index.html'), /transcript-renderer\.js/);
   assert.match(app, /capabilities\.get/);
+  assert.match(app, /renderAsrSetup/);
+  assert.match(app, /recommendedCommand/);
+  assert.match(read('index.html'), /id="asr-setup"/);
+  assert.match(read('index.html'), /id="asr-copy-command"/);
   assert.match(app, /transcriptTimeline/);
   assert.match(app, /transcript-partial/);
   assert.match(app, /capture\.ocr-screen/);

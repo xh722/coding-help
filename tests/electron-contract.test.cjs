@@ -99,6 +99,38 @@ test('main exposes sanitized local capability diagnostics', async () => {
   await deps.shutdown();
 });
 
+test('main capability diagnostics include sanitized ASR setup details', async () => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const deps = createAppDependencies({
+    transcriptionEndpoint: 'http://127.0.0.1:8765/transcribe',
+    asrCommand: ['python3', '/private/server.py'],
+    capabilityProbe: () => ({ ok: true, code: 'CAPABILITIES_READY', summary: { checked: 4, ready: 4, unavailable: 0, needs_configuration: 0 }, checks: {} }),
+  });
+  const result = await deps.router.dispatch('capabilities.get', {}, { source: 'renderer', windowId: 1 });
+  assert.equal(result.ok, true);
+  assert.equal(result.report.configuration.asr.mode, 'loopback');
+  assert.deepEqual(result.report.configuration.asr.service, { status: 'configured', executable: 'python3' });
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+  await deps.shutdown();
+});
+
+test('main capability refresh rechecks a model directory without restarting the app', async () => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const modelPath = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-asr-model-'));
+  fs.rmSync(modelPath, { recursive: true, force: true });
+  const deps = createAppDependencies({ whisperModel: modelPath, capabilityProbe: () => ({ ok: true, checks: {}, summary: {} }) });
+  try {
+    const before = await deps.router.dispatch('capabilities.get', {}, { source: 'renderer', windowId: 1 });
+    assert.equal(before.report.configuration.asr.model.status, 'missing');
+    fs.mkdirSync(modelPath);
+    const after = await deps.router.dispatch('capabilities.get', {}, { source: 'renderer', windowId: 1 });
+    assert.equal(after.report.configuration.asr.model.status, 'ready');
+  } finally {
+    fs.rmSync(modelPath, { recursive: true, force: true });
+    await deps.shutdown();
+  }
+});
+
 test('main OCR captures the primary display in memory and broadcasts only the result', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const events = [];
