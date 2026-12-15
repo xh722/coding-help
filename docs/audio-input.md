@@ -39,6 +39,18 @@ WHISPER_MODEL=/path/to/model npm run asr:faster-whisper
 CODING_HELP_TRANSCRIPTION_URL=http://127.0.0.1:43123/transcribe npm start
 ```
 
+runtime 和模型准备好后，也可以直接由仓库启动器配置桌面端真实 ASR；它不会下载模型，默认优先使用 `.runtime/asr-venv`：
+
+```bash
+npm run start:asr -- --model /absolute/path/to/model
+```
+
+启动器会自动设置 `CODING_HELP_TRANSCRIPTION_URL`、`CODING_HELP_ASR_COMMAND` 和 `WHISPER_MODEL`，并把服务交给桌面端 supervisor 按需启动。要传 Electron 参数时，将参数放在独立的 `--` 后：
+
+```bash
+npm run start:asr -- --model /absolute/path/to/model -- --disable-gpu
+```
+
 启动服务前可以先运行本地模型预检：
 
 ```bash

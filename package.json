@@ -7,6 +7,7 @@
     "test": "node --test tests/**/*.test.cjs",
     "check": "node tools/check-js.cjs",
     "start": "electron .",
+    "start:asr": "node tools/start-asr-desktop.cjs",
     "smoke": "node tools/electron-smoke.cjs",
     "smoke:streaming": "node tools/electron-streaming-smoke.cjs",
     "build:linux": "node tools/build-linux-bundle.cjs",

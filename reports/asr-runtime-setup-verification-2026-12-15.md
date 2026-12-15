@@ -12,8 +12,8 @@
 
 ```text
 python3 -m unittest discover -s tests -p '*_test.py'  -> 61 passed
-npm test                                               -> 201 passed
-npm run check                                          -> 78 JavaScript files
+npm test                                               -> 206 passed
+npm run check                                          -> 80 JavaScript files
 repo docs freshness                                    -> 72 docs, 0 broken refs
 git diff --check                                       -> passed
 Linux bundle                                           -> 113 files, SHA-256 manifest matches
@@ -58,6 +58,20 @@ exit code: 2
 code: ASR_MODEL_MISSING
 ```
 
+## Base 模型与桌面启动器
+
+本轮又使用用户授权的 `faster-whisper-base` 本地目录完成验证；模型文件保存在被 `.gitignore` 忽略的 `.runtime/models/manual-base`，没有进入仓库：
+
+```text
+base preflight: ASR_READY
+base doctor: language zh, transcript chars 38
+base doctor: load 239.95 ms, inference avg/min/p95 983.92/942.64/1025.20 ms, peak RSS 363.10 MB
+base loopback smoke: /healthz 200, /transcribe 200, language zh, transcript chars 38
+base stability: 5/5 transcriptions, failures 0, cleanup exit code 0
+```
+
+新增 `npm run start:asr -- --model /absolute/path/to/model` 启动器，自动选择 `.runtime/asr-venv`、配置 loopback URL 和 JSON argv。应用级 supervisor 已真实启动 base 服务并返回 `ready`，通过同一 HTTP 路径完成授权 WAV 转写，随后正常停止并清理子进程。模型质量仍需更多带参考文本的样本才能标记路线图第 4 项完成。
+
 ## 未验证边界
 
-当前环境已经验证了隔离 Python runtime、本地模型离线加载、真实授权 WAV 推理、loopback HTTP 和重复生命周期；本报告不把这等同于识别质量通过。此前带逐字参考文本的质量结果仍记录在 `reports/asr-real-speech-verification-2026-11-15.md` 和 `reports/asr-quality-benchmark-verification-2026-11-16.md`，其中 tiny 模型 CER/WER 未达到项目验收目标。物理设备采集、Windows 动态对照和生产签名仍未被本地验证替代。
+当前环境已经验证了隔离 Python runtime、本地模型离线加载、真实授权 WAV 推理、loopback HTTP、桌面 supervisor 和重复生命周期；本报告不把这等同于识别质量通过。此前带逐字参考文本的质量结果仍记录在 `reports/asr-real-speech-verification-2026-11-15.md` 和 `reports/asr-quality-benchmark-verification-2026-11-16.md`，其中 tiny 模型 CER/WER 未达到项目验收目标。物理设备采集、Windows 动态对照和生产签名仍未被本地验证替代。
