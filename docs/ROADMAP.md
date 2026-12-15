@@ -95,6 +95,7 @@
 - [x] ASR runtime 预检：模型和依赖缺失时返回明确的未验证状态，成功加载本地模型才返回通过；实际语音质量验收仍未完成。
 - [x] ASR runtime 预检下载边界：`--allow-model-download` 只对命名模型开启下载，默认路径和已有本地目录保持离线加载；下载失败仍返回退出码 2。
 - [x] ASR runtime 实际 smoke：`asr:smoke` 可启动隔离 Python 环境中的 `faster-whisper tiny`，验证 loopback `/healthz`、静音和授权语音 `/transcribe` 以及退出清理；多样本识别质量仍待完成。
+- [x] 真实桌面 ASR smoke：`smoke:asr` 使用授权 WAV 和本地 base 模型覆盖文件选择、supervisor 就绪、`LOCAL ASR · loopback`、非 demo final、历史隐私和退出清理；多样本识别质量仍待完成。
 - [x] ASR runtime doctor：提供依赖/模型诊断、可选 PCM WAV 重复推理统计、进程 CPU/峰值 RSS 资源指标、参考文本 CER/WER 和 JSON 报告；不输出原始转写文本，已有一例授权语音指标，质量门槛和多样本稳定性仍待完成。
 - [x] ASR runtime stability：使用有界合成静音循环验证 loopback 服务重复请求、首尾健康检查、延迟统计、固定错误和退出清理；该证据不代表真实语音准确率或物理音频设备通过。
 - [x] Linux bundle 发布门禁：CI 可锁定来源提交 SHA，清单不匹配时拒绝验收；签名、更新下载和回滚仍未实现。

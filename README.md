@@ -189,6 +189,16 @@ npm test
 
 `npm run smoke` 使用真实 Electron 运行桌面流程（需要显示服务；无显示器的 Linux 使用 `xvfb-run -a npm run smoke`）。`npm run smoke:streaming` 使用本地 fake ASR 专门验证流式 partial/final 生命周期。命令必须从仓库根目录执行；如果当前终端不在仓库目录，使用 `npm --prefix /path/to/coding-help run smoke`。文件选择器返回合成 WAV；麦克风由 Chromium 合成媒体设备提供，经过真实 AudioWorklet、Preload 和主进程验证。覆盖采集、暂停释放、恢复重连、停止、刷新、退出登录，以及摄像头/Overlay/非采集状态拒绝。不录制物理麦克风，不跳过权限处理。系统音频需要真实桌面回放和平台权限，OCR 需要 `tesseract` 及 `chi_sim`/`eng` 数据，自动化测试不会伪造这两类硬件/可执行文件。
 
+准备本地模型和授权 WAV 后，可运行真实模型的桌面端验收。它会使用文件选择器注入 WAV，启动 supervisor 管理的本地 ASR，检查 `LOCAL ASR · loopback`、非 demo final、历史隐私字段，并确认 Electron 退出后 ASR 子进程清理：
+
+```bash
+CODING_HELP_ASR_SMOKE_MODEL=/absolute/path/to/model \
+CODING_HELP_ASR_SMOKE_AUDIO=/absolute/path/to/sample.wav \
+npm run smoke:asr
+```
+
+该 smoke 不下载模型、不访问云端；默认模型为 `.runtime/models/manual-base`，默认授权样本为 `/home/fddm/下载/asr-sample.wav`。Linux 无物理显示器时可在 Xvfb 下执行：`DISPLAY=:99 CODING_HELP_SMOKE_NO_SANDBOX=1 npm run smoke:asr`。
+
 语法检查：
 
 ```bash
@@ -241,6 +251,7 @@ tests/
   *.test.cjs            Node 内置测试和 Electron 合约测试
 
 tools/
+  electron-asr-smoke.cjs       真实本地 base ASR 的 Electron 端到端验收
   electron-streaming-smoke.cjs  本地 fake ASR 的 Electron 流式回归
 
 docs/
