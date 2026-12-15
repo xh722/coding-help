@@ -30,6 +30,7 @@ def inspect_runtime(
     compute_type: str = "int8",
     cpu_threads: int = 4,
     allow_download: bool = False,
+    download_root: str | Path | None = None,
 ) -> tuple[bool, str]:
     if not model_name:
         return False, "model path is required"
@@ -47,13 +48,15 @@ def inspect_runtime(
     if not isinstance(cpu_threads, int) or cpu_threads < 1:
         return False, "cpu thread count is invalid"
     try:
-        module.WhisperModel(
-            str(model_path) if is_local_model else model_name,
-            device=device,
-            compute_type=compute_type,
-            local_files_only=not allow_download or is_local_model,
-            cpu_threads=cpu_threads,
-        )
+        kwargs: dict[str, Any] = {
+            "device": device,
+            "compute_type": compute_type,
+            "local_files_only": not allow_download or is_local_model,
+            "cpu_threads": cpu_threads,
+        }
+        if download_root:
+            kwargs["download_root"] = str(Path(download_root).expanduser())
+        module.WhisperModel(str(model_path) if is_local_model else model_name, **kwargs)
     except Exception:
         return False, "faster-whisper model could not be loaded"
     return True, "faster-whisper model loaded"
@@ -72,6 +75,7 @@ def main() -> int:
     parser.add_argument("--device", default=os.environ.get("WHISPER_DEVICE", "cpu"))
     parser.add_argument("--compute-type", default=os.environ.get("WHISPER_COMPUTE_TYPE", "int8"))
     parser.add_argument("--cpu-threads", type=int, default=4)
+    parser.add_argument("--download-root", default=os.environ.get("WHISPER_MODEL_CACHE"))
     parser.add_argument("--allow-model-download", action="store_true", help="allow a named model to be downloaded")
     parser.add_argument("--json", action="store_true", dest="json_output", help="print a machine-readable JSON report")
     args = parser.parse_args()
@@ -81,6 +85,7 @@ def main() -> int:
         compute_type=args.compute_type,
         cpu_threads=args.cpu_threads,
         allow_download=args.allow_model_download,
+        download_root=args.download_root,
     )
     if args.json_output:
         print(json.dumps(runtime_result(ok, message), ensure_ascii=False, sort_keys=True))

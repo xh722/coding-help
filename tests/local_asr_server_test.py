@@ -115,6 +115,21 @@ class LocalAsrServerTests(unittest.TestCase):
             server.load_model("tiny", "cpu", "int8", True, cpu_threads=2)
         self.assertFalse(captured["local_files_only"]); self.assertEqual(captured["cpu_threads"], 2)
 
+    def test_named_model_can_use_an_explicit_download_root_offline(self):
+        captured = {}
+        def factory(name, **kwargs): captured.update(name=name, **kwargs); return FakeModel()
+        with patch.dict(sys.modules, {"faster_whisper": types.SimpleNamespace(WhisperModel=factory)}):
+            server.load_model("tiny", "cpu", "int8", True, download_root="/tmp/asr-model-cache")
+        self.assertFalse(captured["local_files_only"])
+        self.assertEqual(captured["download_root"], "/tmp/asr-model-cache")
+
+    def test_existing_model_path_stays_local_only_when_download_is_allowed(self):
+        captured = {}
+        def factory(name, **kwargs): captured.update(name=name, **kwargs); return FakeModel()
+        with patch.dict(sys.modules, {"faster_whisper": types.SimpleNamespace(WhisperModel=factory)}):
+            server.load_model(str(Path(__file__).parent), "cpu", "int8", True)
+        self.assertTrue(captured["local_files_only"])
+
     def test_http_transcribes_memory_file_and_empty_is_success(self):
         model = FakeModel()
         with running_server(model) as httpd:

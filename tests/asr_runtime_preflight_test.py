@@ -73,6 +73,25 @@ class AsrRuntimePreflightTests(unittest.TestCase):
         self.assertFalse(captured["local_files_only"])
         self.assertEqual(captured["cpu_threads"], 3)
 
+    def test_named_model_uses_explicit_download_root(self):
+        captured = {}
+
+        class FakeModel:
+            def __init__(self, name, **kwargs):
+                captured.update(name=name, **kwargs)
+
+        module = types.SimpleNamespace(WhisperModel=FakeModel)
+        ok, message = preflight.inspect_runtime(
+            "tiny",
+            module=module,
+            importer=None,
+            allow_download=True,
+            download_root="/tmp/asr-model-cache",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(message, "faster-whisper model loaded")
+        self.assertEqual(captured["download_root"], "/tmp/asr-model-cache")
+
 
 if __name__ == "__main__":
     unittest.main()

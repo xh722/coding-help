@@ -78,7 +78,14 @@ def validate_wav(body: bytes) -> dict[str, int]:
     return fmt
 
 
-def load_model(model_name: str | None, device: str, compute_type: str, allow_download: bool, cpu_threads: int = 4):
+def load_model(
+    model_name: str | None,
+    device: str,
+    compute_type: str,
+    allow_download: bool,
+    cpu_threads: int = 4,
+    download_root: str | None = None,
+):
     if not model_name:
         raise RuntimeError("WHISPER_MODEL or --model is required")
     model_path = Path(model_name).expanduser()
@@ -88,7 +95,14 @@ def load_model(model_name: str | None, device: str, compute_type: str, allow_dow
         from faster_whisper import WhisperModel
     except ImportError as error:
         raise RuntimeError("faster-whisper is not installed") from error
-    kwargs: dict[str, Any] = {"device": device, "compute_type": compute_type, "local_files_only": not allow_download, "cpu_threads": cpu_threads}
+    kwargs: dict[str, Any] = {
+        "device": device,
+        "compute_type": compute_type,
+        "local_files_only": not allow_download or model_path.exists(),
+        "cpu_threads": cpu_threads,
+    }
+    if download_root:
+        kwargs["download_root"] = str(Path(download_root).expanduser())
     if model_path.exists():
         model_name = str(model_path)
     return WhisperModel(model_name, **kwargs)
@@ -224,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.inference_lock.release()
 
 
-def create_server(host: str, port: int, model_name: str | None, device: str, compute_type: str, allow_download: bool, cpu_threads: int = 4, *, vad_filter: bool = True, beam_size: int = DEFAULT_BEAM_SIZE, max_handlers: int = 4, request_timeout: float = 10) -> ThreadingHTTPServer:
+def create_server(host: str, port: int, model_name: str | None, device: str, compute_type: str, allow_download: bool, cpu_threads: int = 4, *, download_root: str | None = None, vad_filter: bool = True, beam_size: int = DEFAULT_BEAM_SIZE, max_handlers: int = 4, request_timeout: float = 10) -> ThreadingHTTPServer:
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("host must be a loopback address")
     if not 1 <= max_handlers <= 32 or request_timeout <= 0 or cpu_threads < 1:
@@ -236,7 +250,7 @@ def create_server(host: str, port: int, model_name: str | None, device: str, com
     server.vad_filter = vad_filter
     server.beam_size = beam_size
     try:
-        server.model = load_model(model_name, device, compute_type, allow_download, cpu_threads)
+        server.model = load_model(model_name, device, compute_type, allow_download, cpu_threads, download_root)
         server.model_error = None
     except Exception:  # The server remains useful for /healthz diagnostics.
         server.model = None
@@ -255,13 +269,14 @@ def main() -> int:
     parser.add_argument("--no-vad-filter", action="store_true", help="disable VAD filtering for speech samples that lose words at segment boundaries")
     parser.add_argument("--beam-size", type=int, default=DEFAULT_BEAM_SIZE, help="faster-whisper beam size from 1 to 10")
     parser.add_argument("--cpu-threads", type=int, default=4)
+    parser.add_argument("--download-root", default=os.environ.get("WHISPER_MODEL_CACHE"))
     args = parser.parse_args()
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         parser.error("--host must be a loopback address")
     if args.cpu_threads < 1:
         parser.error("--cpu-threads must be positive")
     try:
-        server = create_server(args.host, args.port, args.model, args.device, args.compute_type, args.allow_model_download, args.cpu_threads, vad_filter=not args.no_vad_filter, beam_size=args.beam_size)
+        server = create_server(args.host, args.port, args.model, args.device, args.compute_type, args.allow_model_download, args.cpu_threads, download_root=args.download_root, vad_filter=not args.no_vad_filter, beam_size=args.beam_size)
     except ValueError as error:
         parser.error(str(error))
 

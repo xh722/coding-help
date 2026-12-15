@@ -31,6 +31,8 @@ jobs:
         run: npm run test:asr-server
       - name: Check optional ASR runtime preflight
         run: npm run test:asr-runtime
+      - name: Check optional ASR runtime setup contracts
+        run: npm run test:asr-setup
       - name: Check ASR runtime doctor contracts
         run: npm run test:asr-doctor
       - name: Check ASR transcript quality metrics
