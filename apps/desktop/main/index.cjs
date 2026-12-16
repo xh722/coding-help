@@ -19,6 +19,8 @@ const { installMediaPermissions } = require('./media-permissions.cjs');
 const { createLocalTranscriptionProvider } = require('../../../packages/providers/transcription.cjs');
 const { createSuggestionProvider } = require('../../../packages/providers/suggestions.cjs');
 const { createHttpInterviewAssistant } = require('../../../packages/providers/interview-assistant-http.cjs');
+const { createCodingAssistantProvider } = require('../../../packages/providers/coding-assistant.cjs');
+const { createHttpCodingAssistant } = require('../../../packages/providers/coding-assistant-http.cjs');
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
 const { buildReport: buildCapabilityReport } = require('../../../tools/local-capability-preflight.cjs');
@@ -186,6 +188,16 @@ function createAppDependencies(options = {}) {
   const suggestions = options.suggestions || createSuggestionProvider({ remote: assistant });
   let suggestionQueue = Promise.resolve();
   const assistantDiagnostics = () => ({ mode: assistant ? 'remote' : 'local', endpointConfigured: Boolean(assistantEndpoint), modelConfigured: Boolean(options.assistantModel ?? process.env.CODING_HELP_ASSISTANT_MODEL) });
+  let codingRemote = null;
+  const codingAssistantEndpoint = options.codingAssistantEndpoint ?? process.env.CODING_HELP_CODING_URL;
+  if (codingAssistantEndpoint) {
+    try {
+      codingRemote = createHttpCodingAssistant({ endpoint: codingAssistantEndpoint, apiKey: options.codingAssistantApiKey ?? process.env.CODING_HELP_CODING_API_KEY, model: options.codingAssistantModel ?? process.env.CODING_HELP_CODING_MODEL, fetchImpl: options.codingAssistantFetch || globalThis.fetch });
+    } catch { codingRemote = null; }
+  }
+  const coding = options.coding || options.codingAssistant || (codingRemote ? createCodingAssistantProvider({ remote: codingRemote }) : null);
+  let codingQueue = Promise.resolve();
+  const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(options.codingAssistantModel ?? process.env.CODING_HELP_CODING_MODEL) });
   const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({ deep: request.deep === true }));
   const electron = options.electron || null;
   const desktopCapturer = options.desktopCapturer || electron?.desktopCapturer;
@@ -422,7 +434,8 @@ function createAppDependencies(options = {}) {
       }
       const result = { ok: true, text: recognized.text, language: recognized.language, chars: recognized.chars };
       broadcast({ type: 'screen-ocr.result', text: result.text, language: result.language, chars: result.chars, timestamp: clock() });
-      return result;
+      const codingResult = coding ? await analyzeCodingText(result.text, result.language) : null;
+      return coding ? { ...result, coding: codingResult } : result;
     } catch {
       const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
       broadcast({ type: 'screen-ocr.failed', ...result.error, timestamp: clock() });
@@ -430,6 +443,25 @@ function createAppDependencies(options = {}) {
     } finally {
       screenOcrInFlight = false;
     }
+  }
+  function analyzeCodingText(text, language) {
+    const run = codingQueue.then(async () => {
+      const startedAt = clock();
+      broadcast({ type: 'coding-answer.started', timestamp: startedAt });
+      try {
+        const answer = await coding.analyze({ text, language, source: 'screen-ocr' });
+        const normalized = answer?.ok === false ? answer : { ok: true, ...answer };
+        const result = { type: 'coding-answer.result', ...normalized, timestamp: clock() };
+        broadcast(result);
+        return normalized;
+      } catch {
+        const failure = { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' };
+        broadcast({ type: 'coding-answer.failed', ...failure, timestamp: clock() });
+        return failure;
+      }
+    });
+    codingQueue = run.catch(() => {});
+    return run;
   }
   let ocrShortcutRegistered = false;
   function registerScreenOcrShortcut(globalShortcut) {
@@ -485,9 +517,9 @@ function createAppDependencies(options = {}) {
     'capabilities.get': ({ deep }) => {
       try {
         const report = capabilityProbe({ deep: deep === true });
-        return { ok: true, report: { ...report, configuration: { ...(report?.configuration || {}), asr: getAsrDiagnostics(), interviewAssistant: assistantDiagnostics() } } };
+        return { ok: true, report: { ...report, configuration: { ...(report?.configuration || {}), asr: getAsrDiagnostics(), interviewAssistant: assistantDiagnostics(), codingAssistant: codingAssistantDiagnostics() } } };
       }
-      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {}, configuration: { asr: getAsrDiagnostics(), interviewAssistant: assistantDiagnostics() } } }; }
+      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {}, configuration: { asr: getAsrDiagnostics(), interviewAssistant: assistantDiagnostics(), codingAssistant: codingAssistantDiagnostics() } } }; }
     },
     'session.list': async () => { await persistenceQueue; const token = auth.getSession?.()?.accessToken; if (!token || typeof sessionApi.list !== 'function') return []; try { return await sessionApi.list(token); } catch { return []; } },
     'session.export': async () => {
@@ -542,10 +574,10 @@ function createAppDependencies(options = {}) {
   }
   let shutdownPromise;
   const shutdown = () => {
-    shutdownPromise ||= serialize(async () => { unregisterScreenOcrShortcut(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await persistenceQueue; await stopApi(); });
+    shutdownPromise ||= serialize(async () => { unregisterScreenOcrShortcut(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await codingQueue; await persistenceQueue; await stopApi(); });
     return shutdownPromise;
   };
-  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, suggestions, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, ocrPrimaryDisplay, emit };
+  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, suggestions, coding, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, ocrPrimaryDisplay, emit };
 }
 
 function runElectronApp(electron) {

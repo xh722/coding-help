@@ -1,0 +1,58 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createHttpCodingAssistant } = require('../packages/providers/coding-assistant-http.cjs');
+
+test('coding assistant sends OCR text and normalizes structured answers', async () => {
+  let request;
+  const assistant = createHttpCodingAssistant({
+    endpoint: 'https://assistant.example.test/v1/coding',
+    apiKey: 'secret-key',
+    model: 'coding-model',
+    fetchImpl: async (url, options) => {
+      request = { url: String(url), options, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({ output: {
+        title: 'Two sum',
+        summary: 'Use a hash map to find the complement.',
+        approach: ['Store visited values', 'Look up each complement'],
+        code: 'function twoSum(nums, target) {}',
+        language: 'javascript',
+        complexity: { time: 'O(n)', space: 'O(n)' },
+        edgeCases: ['Duplicate values'],
+        followUps: ['Can memory be reduced?'],
+      } }), { status: 200 });
+    },
+  });
+  const result = await assistant.analyze({ text: 'Given an array...', language: 'javascript' });
+
+  assert.equal(request.url, 'https://assistant.example.test/v1/coding');
+  assert.equal(request.options.method, 'POST');
+  assert.equal(request.options.headers.authorization, 'Bearer secret-key');
+  assert.equal(request.body.type, 'coding-assistant');
+  assert.equal(request.body.source, 'screen-ocr');
+  assert.equal(request.body.problemText, 'Given an array...');
+  assert.equal(request.body.language, 'javascript');
+  assert.equal(request.body.model, 'coding-model');
+  assert.equal('screenshot' in request.body, false);
+  assert.equal('audio' in request.body, false);
+  assert.equal(result.title, 'Two sum');
+  assert.deepEqual(result.approach, ['Store visited values', 'Look up each complement']);
+  assert.deepEqual(result.complexity, { time: 'O(n)', space: 'O(n)' });
+  assert.equal(result.code, 'function twoSum(nums, target) {}');
+});
+
+test('coding assistant accepts JSON content returned by a chat response', async () => {
+  const assistant = createHttpCodingAssistant({
+    endpoint: 'https://assistant.example.test/v1/coding',
+    fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: 'Use BFS.', code: 'bfs();' }) } }] }), { status: 200 }),
+  });
+  assert.deepEqual(await assistant.analyze({ text: 'Graph problem' }), { summary: 'Use BFS.', code: 'bfs();' });
+});
+
+test('coding assistant rejects invalid endpoints and empty prompts', async () => {
+  assert.throws(() => createHttpCodingAssistant({ endpoint: 'file:///tmp/coding' }), /HTTP URL/i);
+  assert.throws(() => createHttpCodingAssistant({ endpoint: 'https://user:pass@example.test/coding' }), /credentials/i);
+  const assistant = createHttpCodingAssistant({ endpoint: 'https://assistant.example.test/v1/coding' });
+  await assert.rejects(() => assistant.analyze({ text: '   ' }), /problem text/i);
+});

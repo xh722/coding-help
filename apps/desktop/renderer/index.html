@@ -39,9 +39,18 @@
         <p id="audio-source" class="muted">Demo PCM (no microphone)</p>
         <p id="audio-status" role="status" aria-live="polite">Idle</p>
       </div>
-      <div class="toolbar"><button id="screenshot" type="button" class="secondary" disabled>Take screenshot</button><button id="screen-ocr" type="button" class="secondary" aria-keyshortcuts="Control+Shift+O" disabled>Recognize screen</button><button id="system-audio-check" type="button" class="secondary" disabled>Check system audio</button><button id="overlay" type="button" class="secondary">Show overlay</button></div>
+      <div class="toolbar"><button id="screenshot" type="button" class="secondary" disabled>Take screenshot</button><button id="screen-ocr" type="button" class="secondary" aria-keyshortcuts="Control+Shift+O" disabled>Recognize &amp; solve</button><button id="system-audio-check" type="button" class="secondary" disabled>Check system audio</button><button id="overlay" type="button" class="secondary">Show overlay</button></div>
       <p id="screen-ocr-status" class="muted" role="status" aria-live="polite">Ready</p>
       <pre id="screen-ocr-result" class="history-detail" hidden></pre>
+      <p id="coding-assistant-mode" class="muted">Coding answer API is not configured; OCR text will still be shown.</p>
+      <section id="coding-answer" class="coding-answer" hidden aria-labelledby="coding-answer-heading">
+        <div class="card-heading"><div><p class="eyebrow">CODING ANSWER</p><h3 id="coding-answer-heading">Answer</h3></div><span id="coding-answer-status" class="muted" role="status" aria-live="polite">Waiting</span></div>
+        <pre id="coding-answer-result" class="history-detail" hidden></pre>
+        <p id="coding-answer-summary" class="coding-answer-summary"></p>
+        <div class="coding-answer-grid"><div><strong>Approach</strong><ol id="coding-answer-approach" class="coding-answer-list"></ol></div><div><strong>Complexity</strong><p id="coding-answer-complexity" class="muted"></p></div></div>
+        <div><strong>Code</strong><pre id="coding-answer-code" class="code-block"></pre></div>
+        <div class="coding-answer-grid"><div><strong>Edge cases</strong><ul id="coding-answer-edge-cases" class="coding-answer-list"></ul></div><div><strong>Follow-ups</strong><ul id="coding-answer-follow-ups" class="coding-answer-list"></ul></div></div>
+      </section>
       <p id="system-audio-status" class="muted" role="status" aria-live="polite" hidden></p>
       <figure id="screenshot-preview" class="screenshot-preview" hidden><figcaption>Latest screenshot</figcaption><img id="screenshot-image" alt="Latest desktop screenshot"></figure>
     </section>

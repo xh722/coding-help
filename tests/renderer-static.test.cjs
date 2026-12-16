@@ -53,7 +53,13 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(app, /transcript-partial/);
   assert.match(app, /capture\.ocr-screen/);
   assert.match(app, /screen-ocr-result/);
+  assert.match(app, /coding-answer-result/);
+  assert.match(app, /coding-answer\.result/);
+  assert.match(app, /coding-answer\.started/);
+  assert.match(app, /coding-answer\.failed/);
   assert.match(read('index.html'), /id="screen-ocr"/);
+  assert.match(read('index.html'), /id="coding-answer"/);
+  assert.match(read('index.html'), /id="coding-answer-code"/);
   assert.match(read('index.html'), /aria-keyshortcuts="Control\+Shift\+O"/);
   assert.match(app, /audio\.use-system/);
   assert.match(read('index.html'), /id="audio-system"/);
@@ -68,4 +74,5 @@ test('overlay renderer uses only the narrow local bridge', () => {
   assert.match(overlay, /transcript\.partial/);
   assert.match(overlay, /session\.get-current/);
   assert.match(overlay, /session\.paused|session\.resumed|session\.stopped/);
+  assert.match(overlay, /coding-answer\.result/);
 });

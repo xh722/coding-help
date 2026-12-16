@@ -176,6 +176,49 @@ test('main OCR captures the primary display in memory and broadcasts only the re
   assert.equal(events.some((event) => event.dataUrl), false);
 });
 
+test('main OCR sends recognized coding text to the configured assistant and broadcasts the answer', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const events = [];
+  let request;
+  const deps = createAppDependencies({
+    screen: { getPrimaryDisplay: () => ({ id: 7, bounds: { width: 1280, height: 720 } }) },
+    desktopCapturer: { getSources: async () => [{ display_id: '7', thumbnail: { toPNG: () => Buffer.from('png-bytes') } }] },
+    screenOcr: { recognize: async () => ({ ok: true, text: 'Given an array and target, return two indices.', language: 'eng', chars: 46 }) },
+    codingAssistant: { analyze: async (value) => { request = value; return { title: 'Two sum', summary: 'Use a hash map.', approach: ['Scan once'], code: 'return result;', complexity: { time: 'O(n)', space: 'O(n)' } }; } },
+    clock: () => 100,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const result = await deps.router.dispatch('capture.ocr-screen', {}, { source: 'renderer', windowId: 1 });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.coding, { ok: true, title: 'Two sum', summary: 'Use a hash map.', approach: ['Scan once'], code: 'return result;', complexity: { time: 'O(n)', space: 'O(n)' } });
+  assert.deepEqual(request, { text: 'Given an array and target, return two indices.', language: 'eng', source: 'screen-ocr' });
+  assert.deepEqual(events.map((event) => event.type), ['screen-ocr.started', 'screen-ocr.result', 'coding-answer.started', 'coding-answer.result']);
+  assert.equal(events.some((event) => event.png || event.dataUrl || event.screenshot), false);
+});
+
+test('main OCR keeps the recognized text when the coding assistant fails', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const events = [];
+  const deps = createAppDependencies({
+    screen: { getPrimaryDisplay: () => ({ id: 7, bounds: { width: 320, height: 80 } }) },
+    desktopCapturer: { getSources: async () => [{ display_id: '7', thumbnail: { toPNG: () => Buffer.from('png') } }] },
+    screenOcr: { recognize: async () => ({ ok: true, text: 'Solve the graph problem.', language: 'eng', chars: 24 }) },
+    codingAssistant: { analyze: async () => { throw new Error('remote unavailable'); } },
+    clock: () => 100,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const result = await deps.ocrPrimaryDisplay();
+  assert.equal(result.ok, true);
+  assert.equal(result.text, 'Solve the graph problem.');
+  assert.deepEqual(result.coding, { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' });
+  assert.equal(events.at(-1).type, 'coding-answer.failed');
+  assert.equal(events.at(-1).code, 'CODING_ASSISTANT_UNAVAILABLE');
+});
+
 test('main OCR rejects concurrent work and permits a later request', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   let release;

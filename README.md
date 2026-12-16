@@ -123,6 +123,15 @@ npm start
 
 配置后，音频仍只在本机采集和转写；面试教练只把 transcript、题型、回答框架和语言等文本上下文发送到指定 API。Dashboard 底部隐私提示会从 `local mode` 切换为 `transcript sent to configured model API`。请求体和响应格式见 [面试教练 API](docs/interview-assistant.md)。
 
+屏幕 Coding 助手支持一次主动触发的 `Recognize & solve`：本机 OCR 识别主显示器文字后，可把 OCR 文本发送到 Coding 模型 API，返回题意、解法、代码、复杂度、边界条件和追问。配置方式、请求/响应契约和隐私边界见 [屏幕 Coding 题助手](docs/coding-assistant.md)：
+
+```bash
+export CODING_HELP_CODING_URL=https://your-model.example/v1/coding-assistant
+export CODING_HELP_CODING_API_KEY=your-api-key
+export CODING_HELP_CODING_MODEL=your-coding-model
+npm start
+```
+
 `Local capabilities` 下的 `Speech recognition setup` 会把 ASR 配置分成三部分：endpoint 是否为本机回环地址、`WHISPER_MODEL` 对应目录是否可用、服务命令是否已配置。面板只显示状态、服务可执行文件名和 `http://127.0.0.1:端口` 级别的地址，不显示模型路径、完整 argv、查询参数或响应内容。`Copy startup command` 复制的是通用示例，仍需按本机模型目录修改后再运行；复制按钮不可用时可直接展开命令文本手动复制。
 
 会话备份格式、隐私清理、导入冲突和恢复边界见 [本地会话备份](docs/session-backup.md)。
@@ -253,6 +262,8 @@ packages/providers/
   transcription-http.cjs 可选 loopback ASR WAV 适配器
   asr-supervisor.cjs  本地 ASR 子进程、健康检查、重试和退出清理
   interview-assistant-http.cjs 通用 HTTP 面试教练适配器
+  coding-assistant.cjs 本地 Coding 题识别和结果归一化
+  coding-assistant-http.cjs 通用 HTTP Coding 模型适配器
   suggestions.cjs       本地建议 provider
   capture.cjs           显示器/截图接口和注入式实现
 
@@ -269,6 +280,7 @@ tools/
 docs/
   local-rebuild-usage.md                       快速使用说明
   interview-assistant.md                       面试教练规则和模型 API 契约
+  coding-assistant.md                          屏幕 Coding 题识别、模型 API 和隐私边界
   sbom.md                                      SBOM 生成与发布校验
   superpowers/specs/...-design.md              完整设计和安全边界
   superpowers/plans/2026-11-10-audio-capture-provider.md 音频实施计划

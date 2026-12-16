@@ -1,0 +1,34 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createCodingAssistantProvider, detectCodingProblem, normalizeProblemText } = require('../packages/providers/coding-assistant.cjs');
+
+test('coding detector identifies common problem signals without retaining excess whitespace', () => {
+  const text = normalizeProblemText('  Given an array.\r\n\r\n\r\nInput: nums\nOutput: indices\nConstraints: n <= 10^5  ');
+  const detection = detectCodingProblem(text);
+  assert.equal(text, 'Given an array.\n\nInput: nums\nOutput: indices\nConstraints: n <= 10^5');
+  assert.equal(detection.isCodingProblem, true);
+  assert.equal(detection.confidence, 'medium');
+  assert.deepEqual(detection.signals, ['input-output', 'constraints']);
+});
+
+test('coding provider gives a local configuration result when no remote model exists', async () => {
+  const provider = createCodingAssistantProvider();
+  const result = await provider.analyze({ text: 'Given an array, return the maximum subarray sum. Constraints: n <= 10^5.' });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'CODING_ASSISTANT_UNAVAILABLE');
+  assert.equal(result.status, 'unconfigured');
+});
+
+test('coding provider passes detection context and normalizes remote answer fields', async () => {
+  let request;
+  const provider = createCodingAssistantProvider({ remote: { analyze: async (value) => { request = value; return { summary: 'Use a monotonic stack.', approach: 'Scan from right to left.', code: 'return answer;', complexity: { time: 'O(n)', space: 'O(n)' } }; } } });
+  const result = await provider.analyze({ text: 'Given an array, return the next greater element. Input and output are defined. Constraints: n <= 100.', language: 'python' });
+  assert.equal(request.source, 'screen-ocr');
+  assert.equal(request.language, 'python');
+  assert.equal(request.detection.isCodingProblem, true);
+  assert.deepEqual(result.approach, ['Scan from right to left.']);
+  assert.equal(result.source, 'remote');
+  assert.equal(result.ok, true);
+});

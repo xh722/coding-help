@@ -15,6 +15,8 @@
     if (!event) return;
     if (event.type === 'transcript.partial' || event.type === 'transcript.final') transcriptNode.textContent = event.text || 'Transcript received';
     if (event.type === 'suggestion') suggestionNode.textContent = event.text || 'Suggestion received';
+    if (event.type === 'coding-answer.result') suggestionNode.textContent = event.summary || event.text || event.approach?.[0] || 'Coding answer received';
+    if (event.type === 'coding-answer.failed') suggestionNode.textContent = 'Coding answer unavailable; OCR text remains in the dashboard.';
     if (event.type === 'capture.started' || event.type === 'session.resumed') setSessionState('Recording');
     if (event.type === 'session.paused') setSessionState('Paused');
     if (event.type === 'capture.stopped' || event.type === 'session.stopped') setSessionState('Stopped');
