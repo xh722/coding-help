@@ -73,6 +73,6 @@
 - Modify: `package.json`
 - Modify: `package-lock.json`
 
-- [x] Bump the application version to `0.1.5` after the Windows smoke regression fix.
+- [x] Bump the application version to `0.1.6` after the Windows smoke loader-path fix.
 - [x] Re-run release-facing checks and inspect the complete diff.
-- [ ] Commit the changes, push `main`, create tag `v0.1.5`, and push the tag.
+- [ ] Commit the changes, push `main`, create tag `v0.1.6`, and push the tag.

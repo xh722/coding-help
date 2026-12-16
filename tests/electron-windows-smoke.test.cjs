@@ -3,13 +3,12 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { formatDiagnostics } = require('../tools/windows-smoke-diagnostics.cjs');
-const { buildSmokeArgs } = require('../tools/electron-windows-smoke.cjs');
+const { buildSmokeArgs, buildSmokeEnv } = require('../tools/electron-windows-smoke.cjs');
 
-test('custom packaged Electron launch preloads the Playwright Electron loader', () => {
-  const args = buildSmokeArgs({ appRoot: 'C:/bundle/resources/app', userDataDir: 'C:/profile', loaderPath: 'C:/node_modules/playwright-loader.js' });
-  assert.deepEqual(args.slice(0, 2), ['-r', 'C:/node_modules/playwright-loader.js']);
-  assert.equal(args[2], 'C:/bundle/resources/app');
-  assert.match(args[3], /^--user-data-dir=C:\/profile$/);
+test('packaged Electron smoke uses the override path so Playwright injects its loader', () => {
+  const args = buildSmokeArgs({ appRoot: 'C:/bundle/resources/app', userDataDir: 'C:/profile' });
+  assert.deepEqual(args, ['C:/bundle/resources/app', '--user-data-dir=C:/profile', '--disable-gpu']);
+  assert.equal(buildSmokeEnv({ executablePath: '/bundle/electron.exe', baseEnv: { CI: '1' } }).ELECTRON_OVERRIDE_DIST_PATH, '/bundle');
 });
 
 test('Windows smoke diagnostics expose the failing boundary without secrets', () => {

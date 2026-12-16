@@ -17,9 +17,16 @@ function isDashboard(window) {
   try { return new URL(url).pathname.toLowerCase().endsWith('/index.html'); } catch { return url.toLowerCase().endsWith('/index.html'); }
 }
 
-function buildSmokeArgs({ appRoot, userDataDir, loaderPath = require.resolve('playwright-core/lib/server/electron/loader') } = {}) {
-  if (!appRoot || !userDataDir || !loaderPath) throw new TypeError('appRoot, userDataDir and loaderPath are required');
-  return ['-r', loaderPath, appRoot, `--user-data-dir=${userDataDir}`, '--disable-gpu'];
+function buildSmokeArgs({ appRoot, userDataDir } = {}) {
+  if (!appRoot || !userDataDir) throw new TypeError('appRoot and userDataDir are required');
+  return [appRoot, `--user-data-dir=${userDataDir}`, '--disable-gpu'];
+}
+
+function buildSmokeEnv({ executablePath, baseEnv = process.env } = {}) {
+  if (!executablePath) throw new TypeError('executablePath is required');
+  const env = { ...baseEnv, ELECTRON_OVERRIDE_DIST_PATH: path.dirname(path.resolve(executablePath)) };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return env;
 }
 
 async function readPageState(page) {
@@ -48,14 +55,13 @@ async function runSmoke({
 } = {}) {
   const repo = path.resolve(appRoot);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-windows-smoke-'));
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
+  const env = buildSmokeEnv({ executablePath });
   const args = buildSmokeArgs({ appRoot: repo, userDataDir: path.join(root, 'profile') });
   const state = { phase: 'prepare launch', appRoot: repo, executablePath, args, pageErrors: [], consoleMessages: [], requestFailures: [], processOutput: { stdout: '', stderr: '' } };
   let desktop;
   try {
     state.phase = 'launch Electron';
-    desktop = await electronApi.launch({ executablePath, args, env, timeout: launchTimeoutMs });
+    desktop = await electronApi.launch({ args, env, timeout: launchTimeoutMs });
     const child = typeof desktop.process === 'function' ? desktop.process() : null;
     child?.stdout?.on('data', (chunk) => appendOutput(state.processOutput, 'stdout', chunk));
     child?.stderr?.on('data', (chunk) => appendOutput(state.processOutput, 'stderr', chunk));
@@ -107,4 +113,4 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
 
-module.exports = { buildSmokeArgs, isDashboard, readPageState, runSmoke };
+module.exports = { buildSmokeArgs, buildSmokeEnv, isDashboard, readPageState, runSmoke };
