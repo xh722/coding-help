@@ -30,6 +30,20 @@ test('HTTP interview assistant sends structured transcript context and accepts o
   assert.equal(result.text, '先说结论，再说明取舍。');
 });
 
+test('HTTP interview assistant auto-detects an OpenAI-compatible chat completions endpoint', async () => {
+  let request;
+  const assistant = createHttpInterviewAssistant({
+    endpoint: 'https://api.example.test/v1/chat/completions', apiKey: 'secret-key', model: 'interview-model',
+    fetchImpl: async (_url, options) => { request = JSON.parse(options.body); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: '先给结论，再说明取舍。' }) } }] }), { status: 200 }); },
+  });
+  const result = await assistant.suggest({ text: '如何设计缓存？', analysis: { category: 'technical', framework: ['约束', '方案'] }, context: { language: 'zh' } });
+  assert.equal(request.model, 'interview-model');
+  assert.equal(Array.isArray(request.messages), true);
+  assert.match(request.messages.at(-1).content, /如何设计缓存/);
+  assert.equal('type' in request, false);
+  assert.equal(result.text, '先给结论，再说明取舍。');
+});
+
 test('HTTP interview assistant rejects invalid endpoint configuration', () => {
   assert.throws(() => createHttpInterviewAssistant({ endpoint: 'file:///tmp/assistant' }), /HTTP URL/i);
   assert.throws(() => createHttpInterviewAssistant({ endpoint: 'https://user:pass@example.test/suggest' }), /credentials/i);

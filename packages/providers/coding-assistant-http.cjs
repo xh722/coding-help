@@ -2,6 +2,10 @@
 
 const DEFAULT_TIMEOUT_MS = 20000;
 
+function isChatCompletionsEndpoint(url) {
+  return /(?:^|\/)chat\/completions\/?$/i.test(url.pathname);
+}
+
 function parseChatContent(value) {
   if (typeof value !== 'string') return value;
   const trimmed = value.trim();
@@ -29,6 +33,7 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, fetchImpl = global
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new TypeError('Coding assistant endpoint must be an HTTP URL without embedded credentials.');
   if (typeof fetchImpl !== 'function') throw new TypeError('A coding assistant fetch implementation is required.');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000) throw new TypeError('Invalid coding assistant timeout.');
+  const openAiCompatible = isChatCompletionsEndpoint(url);
 
   return {
     async analyze({ text, language, detection } = {}) {
@@ -37,13 +42,20 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, fetchImpl = global
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
+        const body = openAiCompatible ? {
+          model: model || undefined,
+          messages: [
+            { role: 'system', content: 'You are a coding interview assistant. Return a JSON object with title, summary, approach, code, language, complexity, edgeCases, and followUps. Do not include markdown fences around the JSON.' },
+            { role: 'user', content: problemText },
+          ],
+        } : {
+          type: 'coding-assistant', source: 'screen-ocr', problemText,
+          language: language || null, signals: detection?.signals || [], model: model || undefined,
+        };
         const response = await fetchImpl(url, {
           method: 'POST', redirect: 'error', signal: controller.signal,
           headers: { accept: 'application/json', 'content-type': 'application/json', ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
-          body: JSON.stringify({
-            type: 'coding-assistant', source: 'screen-ocr', problemText,
-            language: language || null, signals: detection?.signals || [], model: model || undefined,
-          }),
+          body: JSON.stringify(body),
         });
         if (!response?.ok) throw new Error('Coding assistant service unavailable.');
         return unwrapCodingResponse(await response.json());

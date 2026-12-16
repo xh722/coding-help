@@ -50,6 +50,20 @@ test('coding assistant accepts JSON content returned by a chat response', async 
   assert.deepEqual(await assistant.analyze({ text: 'Graph problem' }), { summary: 'Use BFS.', code: 'bfs();' });
 });
 
+test('coding assistant auto-detects an OpenAI-compatible chat completions endpoint', async () => {
+  let request;
+  const assistant = createHttpCodingAssistant({
+    endpoint: 'https://api.example.test/v1/chat/completions', apiKey: 'secret-key', model: 'coding-model',
+    fetchImpl: async (_url, options) => { request = JSON.parse(options.body); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: 'Use a set.', code: 'return solve();' }) } }] }), { status: 200 }); },
+  });
+  const result = await assistant.analyze({ text: 'Given an array, return the duplicate.', language: 'javascript' });
+  assert.equal(request.model, 'coding-model');
+  assert.equal(Array.isArray(request.messages), true);
+  assert.match(request.messages.at(-1).content, /Given an array/);
+  assert.equal('type' in request, false);
+  assert.equal(result.summary, 'Use a set.');
+});
+
 test('coding assistant rejects invalid endpoints and empty prompts', async () => {
   assert.throws(() => createHttpCodingAssistant({ endpoint: 'file:///tmp/coding' }), /HTTP URL/i);
   assert.throws(() => createHttpCodingAssistant({ endpoint: 'https://user:pass@example.test/coding' }), /credentials/i);

@@ -23,7 +23,7 @@ export CODING_HELP_CODING_MODEL=your-coding-model
 npm start
 ```
 
-环境变量不是安装包使用者的必需步骤，只用于 CI/headless 或批量部署。应用启动时优先使用 Dashboard 保存的配置，没有保存配置时才读取环境变量。
+环境变量不是安装包使用者的必需步骤，只用于 CI/headless 或批量部署。应用启动时优先使用 Dashboard 保存的配置，没有保存配置时才读取环境变量。endpoint 以 `/chat/completions` 结尾时，Coding provider 会自动发送标准 OpenAI-compatible `messages` 请求，并解析 `choices[0].message.content`；其他 endpoint 使用下方项目 JSON 请求契约。
 
 API key 只放在 `Authorization: Bearer ...` 请求头，不进入 JSON 请求体。模型 endpoint 必须是 `http` 或 `https` URL，不能在 URL 中嵌入用户名和密码。
 

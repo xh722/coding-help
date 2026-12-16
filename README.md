@@ -90,7 +90,7 @@ sudo apt install ./dist/interviewcoder-local-rebuild_0.1.0_amd64.deb
 
 Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并提供 `/usr/bin/interviewcoder-local-rebuild` 和桌面入口。包检查器会解包并重新验证内部 manifest；当前包没有代码签名、自动更新或卸载后数据迁移逻辑。
 
-安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 后，在 `MODEL API / Connect your model` 卡片填写对方提供的 API endpoint、API key 和可选模型名，点击 `Save model API` 即可立即启用面试教练和屏幕 Coding 答案。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；模型请求只通过 `Authorization: Bearer ...` 发送。
+安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 后，在 `MODEL API / Connect your model` 卡片填写对方提供的 API endpoint、API key 和可选模型名，点击 `Save model API` 即可立即启用面试教练和屏幕 Coding 答案。endpoint 若以 `/chat/completions` 结尾会自动使用 OpenAI-compatible 请求格式，其他 endpoint 使用项目 JSON 契约。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；模型请求只通过 `Authorization: Bearer ...` 发送。
 
 启动后使用本地演示账户：
 

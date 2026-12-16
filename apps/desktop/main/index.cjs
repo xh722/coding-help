@@ -185,11 +185,15 @@ function createAppDependencies(options = {}) {
   const explicitAssistant = options.assistant || null;
   const explicitSuggestions = options.suggestions || null;
   const explicitCoding = options.coding || options.codingAssistant || null;
-  const environmentModelSettings = () => normalizeModelSettings({
-    endpoint: options.codingAssistantEndpoint ?? options.assistantEndpoint ?? process.env.CODING_HELP_CODING_URL ?? process.env.CODING_HELP_ASSISTANT_URL,
-    apiKey: options.codingAssistantApiKey ?? options.assistantApiKey ?? process.env.CODING_HELP_CODING_API_KEY ?? process.env.CODING_HELP_ASSISTANT_API_KEY,
-    model: options.codingAssistantModel ?? options.assistantModel ?? process.env.CODING_HELP_CODING_MODEL ?? process.env.CODING_HELP_ASSISTANT_MODEL,
-  });
+  const environmentModelSettings = () => {
+    const raw = {
+      endpoint: options.codingAssistantEndpoint ?? options.assistantEndpoint ?? process.env.CODING_HELP_CODING_URL ?? process.env.CODING_HELP_ASSISTANT_URL,
+      apiKey: options.codingAssistantApiKey ?? options.assistantApiKey ?? process.env.CODING_HELP_CODING_API_KEY ?? process.env.CODING_HELP_ASSISTANT_API_KEY,
+      model: options.codingAssistantModel ?? options.assistantModel ?? process.env.CODING_HELP_CODING_MODEL ?? process.env.CODING_HELP_ASSISTANT_MODEL,
+    };
+    if (typeof raw.endpoint !== 'string' || !raw.endpoint.trim()) return { endpoint: '', apiKey: '', model: '' };
+    try { return normalizeModelSettings(raw); } catch { return { endpoint: '', apiKey: '', model: '' }; }
+  };
   const effectiveModelSettings = () => savedModelSettings || environmentModelSettings();
   let assistant = explicitAssistant;
   let assistantEndpoint = null;
