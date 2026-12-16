@@ -4,7 +4,7 @@
 
 ## 安装后配置（推荐）
 
-Linux x64 Debian 包已经包含 Electron runtime，接收方不需要安装 Node.js，也不需要执行 `npm` 命令。安装并打开应用后，在 Dashboard 的 `MODEL API / Connect your model` 卡片填写：
+Linux x64 Debian 包已经包含 Electron runtime，并声明 `tesseract-ocr`、`tesseract-ocr-eng` 和 `tesseract-ocr-chi-sim` 依赖；接收方不需要安装 Node.js，也不需要执行 `npm` 命令。使用 `apt install ./interviewcoder-local-rebuild_0.1.0_amd64.deb` 安装时，系统会自动准备屏幕 OCR 所需组件。安装并打开应用后，在 Dashboard 的 `MODEL API / Connect your model` 卡片填写：
 
 - `API endpoint`：必须是 `http` 或 `https` URL；不能把用户名和密码嵌入 URL。
 - `API key`：可选；保存后只在主进程本地设置文件中保留，界面只显示“已保存”，不会回显密钥。

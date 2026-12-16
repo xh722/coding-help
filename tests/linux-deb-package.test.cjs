@@ -40,9 +40,10 @@ test('Debian package builder creates install, launcher and desktop entry', () =>
     const build = spawnSync(process.execPath, ['tools/build-linux-deb.cjs', bundle, output], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
     assert.equal(build.status, 0, `${build.stdout}\n${build.stderr}`);
     assert.equal(fs.existsSync(output), true);
-    const fields = spawnSync('dpkg-deb', ['-f', output, 'Package', 'Version', 'Architecture'], { encoding: 'utf8' });
+    const fields = spawnSync('dpkg-deb', ['-f', output, 'Package', 'Version', 'Architecture', 'Depends'], { encoding: 'utf8' });
     assert.equal(fields.status, 0, fields.stderr);
     assert.match(fields.stdout, /Package: interviewcoder-local-rebuild\nVersion: 0\.1\.0\nArchitecture: amd64\n/);
+    assert.match(fields.stdout, /Depends: tesseract-ocr, tesseract-ocr-eng, tesseract-ocr-chi-sim/);
     const contents = spawnSync('dpkg-deb', ['-c', output], { encoding: 'utf8' });
     assert.equal(contents.status, 0, contents.stderr);
     assert.match(contents.stdout, /opt\/interviewcoder-local-rebuild\/run\.sh/);

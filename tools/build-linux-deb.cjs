@@ -46,7 +46,8 @@ function buildDeb(bundle = process.env.CODING_HELP_BUNDLE_DIR || defaultBundleOu
     fs.writeFileSync(path.join(controlDir, 'control'), [
       `Package: ${packageName}`, `Version: ${appPackage.version}`, 'Section: utils', 'Priority: optional',
       'Architecture: amd64', 'Maintainer: liuxu <19856850715@163.com>',
-      'Description: InterviewCoder Local Rebuild', ' Local offline Electron desktop rebuild.', '',
+      'Depends: tesseract-ocr, tesseract-ocr-eng, tesseract-ocr-chi-sim',
+      'Description: InterviewCoder Local Rebuild', ' Electron desktop interview assistant with local screen OCR.', '',
     ].join('\n'));
     fs.mkdirSync(path.dirname(output), { recursive: true });
     const temporaryOutput = `${output}.tmp-${process.pid}`;
