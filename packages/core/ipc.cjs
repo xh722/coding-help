@@ -2,6 +2,7 @@
 
 const COMMANDS = Object.freeze([
   'auth.login', 'auth.logout', 'auth.get-session',
+  'settings.get-model', 'settings.save-model', 'settings.clear-model',
   'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
   'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
@@ -13,6 +14,9 @@ const schemas = {
   'auth.login': { required: ['email', 'password'], fields: { email: 'string', password: 'string' } },
   'auth.logout': { required: [], fields: {} },
   'auth.get-session': { required: [], fields: {} },
+  'settings.get-model': { required: [], fields: {} },
+  'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string' } },
+  'settings.clear-model': { required: [], fields: {} },
   'session.start': { required: ['title'], fields: { title: 'string', language: 'string', notes: 'string' } },
   'session.pause': { required: [], fields: {} },
   'session.resume': { required: [], fields: {} },

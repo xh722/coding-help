@@ -90,6 +90,8 @@ sudo apt install ./dist/interviewcoder-local-rebuild_0.1.0_amd64.deb
 
 Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并提供 `/usr/bin/interviewcoder-local-rebuild` 和桌面入口。包检查器会解包并重新验证内部 manifest；当前包没有代码签名、自动更新或卸载后数据迁移逻辑。
 
+安装后不需要安装 Node.js，也不需要运行命令或设置环境变量。首次打开 Dashboard 后，在 `MODEL API / Connect your model` 卡片填写对方提供的 API endpoint、API key 和可选模型名，点击 `Save model API` 即可立即启用面试教练和屏幕 Coding 答案。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；模型请求只通过 `Authorization: Bearer ...` 发送。
+
 启动后使用本地演示账户：
 
 ```text
@@ -109,6 +111,7 @@ Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并�
 8. 使用 `Recognize screen` 或按 `CommandOrControl+Shift+O` 识别主屏全屏内容。截图只在内存中传给本地 OCR，界面显示识别文字，不显示截图，也不会进入会话历史。
 9. 选择 `Use system audio` 后点击 `Start`，系统会请求显示/系统音频权限；应用立即停止视频轨道，只采集回放音频并送入当前转写 provider。Linux 需要 PipeWire/桌面选择器，Windows/macOS 需要对应系统权限。
 10. 在 Saved sessions 中点击 `Export backup` 导出全部本地会话；点击 `Import backup` 可从 JSON 恢复，冲突 ID 会整批拒绝；单个会话仍可用 `Export JSON` 导出。
+11. 在 `MODEL API` 卡片保存后，点击 `Recognize & solve` 会把本机 OCR 得到的题目文字发送到已配置 endpoint，返回题意、思路、代码、复杂度、边界条件和追问。
 
 默认使用三秒演示 PCM；也可以点击 `Choose WAV file` 读取本地文件、`Use microphone` 选择麦克风，或 `Use system audio` 采集系统回放。选择和刷新设备不会录音；系统设备变化会自动刷新列表，已拔出的设备会回退到 Default microphone 并提示。点击 `Start` 后才申请麦克风或 display-capture 权限。`Pause` 释放音轨，`Resume` 重新采集；停止、刷新和退出登录均结束采集。默认转写是演示输出；配置本机 ASR loopback 服务后才会执行实际识别。Dashboard 的 `Local capabilities` 卡片可以刷新 OCR、音频、ASR 和离线更新诊断；partial 只在界面暂存，final 才进入历史。详细用法、权限排错、格式限制和隐私说明见 [音频输入指南](docs/audio-input.md)。
 
@@ -123,7 +126,7 @@ npm start
 
 配置后，音频仍只在本机采集和转写；面试教练只把 transcript、题型、回答框架和语言等文本上下文发送到指定 API。Dashboard 底部隐私提示会从 `local mode` 切换为 `transcript sent to configured model API`。请求体和响应格式见 [面试教练 API](docs/interview-assistant.md)。
 
-屏幕 Coding 助手支持一次主动触发的 `Recognize & solve`：本机 OCR 识别主显示器文字后，可把 OCR 文本发送到 Coding 模型 API，返回题意、解法、代码、复杂度、边界条件和追问。配置方式、请求/响应契约和隐私边界见 [屏幕 Coding 题助手](docs/coding-assistant.md)：
+屏幕 Coding 助手支持一次主动触发的 `Recognize & solve`：本机 OCR 识别主显示器文字后，可把 OCR 文本发送到 Coding 模型 API，返回题意、解法、代码、复杂度、边界条件和追问。推荐安装后直接在 Dashboard 的 `MODEL API` 卡片配置；环境变量仍保留给 CI、headless 或高级用户。配置方式、请求/响应契约和隐私边界见 [屏幕 Coding 题助手](docs/coding-assistant.md)：
 
 ```bash
 export CODING_HELP_CODING_URL=https://your-model.example/v1/coding-assistant

@@ -2,7 +2,19 @@
 
 屏幕 Coding 助手把一次主动触发的屏幕 OCR 结果交给配置的模型 API，返回题意、思路、代码、复杂度和边界条件。它不会持续扫描屏幕，也不会把原始截图、音频或设备信息发送到模型 API。
 
-## 配置
+## 安装后配置（推荐）
+
+Linux x64 Debian 包已经包含 Electron runtime，接收方不需要安装 Node.js，也不需要执行 `npm` 命令。安装并打开应用后，在 Dashboard 的 `MODEL API / Connect your model` 卡片填写：
+
+- `API endpoint`：必须是 `http` 或 `https` URL；不能把用户名和密码嵌入 URL。
+- `API key`：可选；保存后只在主进程本地设置文件中保留，界面只显示“已保存”，不会回显密钥。
+- `Model name`：可选；会作为请求中的 `model` 字段发送。
+
+点击 `Save model API` 后配置立即生效，不需要重启应用。`Clear saved API` 会删除应用保存的配置；如果系统仍设置了环境变量，清除后会回退到环境变量兼容配置。
+
+配置文件位于 Electron 的用户数据目录下，文件名为 `local-rebuild-model-settings.json`，写入采用临时文件加原子替换，Unix 系统会尽量使用 `0600` 权限。API key 不进入会话事件、历史备份或 JSON 请求体。
+
+## 环境变量兼容配置
 
 ```bash
 export CODING_HELP_CODING_URL=https://your-model.example/v1/coding-assistant
@@ -10,6 +22,8 @@ export CODING_HELP_CODING_API_KEY=your-api-key
 export CODING_HELP_CODING_MODEL=your-coding-model
 npm start
 ```
+
+环境变量不是安装包使用者的必需步骤，只用于 CI/headless 或批量部署。应用启动时优先使用 Dashboard 保存的配置，没有保存配置时才读取环境变量。
 
 API key 只放在 `Authorization: Bearer ...` 请求头，不进入 JSON 请求体。模型 endpoint 必须是 `http` 或 `https` URL，不能在 URL 中嵌入用户名和密码。
 

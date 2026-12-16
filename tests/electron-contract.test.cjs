@@ -147,6 +147,27 @@ test('main capability refresh rechecks a model directory without restarting the 
   }
 });
 
+test('main saves model settings without exposing the API key and applies them immediately', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  let stored = null;
+  let request;
+  const deps = createAppDependencies({
+    modelSettingsStore: { read: () => stored, write: (value) => { stored = structuredClone(value); } },
+    codingAssistantFetch: async (_url, options) => { request = { options, body: JSON.parse(options.body) }; return new Response(JSON.stringify({ summary: 'Use a hash map.', code: 'return answer;' }), { status: 200 }); },
+  });
+  t.after(() => deps.shutdown());
+
+  const saved = await deps.router.dispatch('settings.save-model', { endpoint: 'https://model.example/v1/coding', apiKey: 'secret-key', model: 'coder' }, { source: 'renderer', windowId: 1 });
+  assert.deepEqual(saved, { endpoint: 'https://model.example/v1/coding', model: 'coder', configured: true, hasApiKey: true });
+  assert.doesNotMatch(JSON.stringify(saved), /secret-key/);
+  assert.deepEqual(await deps.router.dispatch('settings.get-model', {}, { source: 'renderer', windowId: 1 }), saved);
+  const result = await deps.coding.analyze({ text: 'Given an array. Input and output. Constraints: n <= 10^5.', language: 'javascript' });
+  assert.equal(result.summary, 'Use a hash map.');
+  assert.equal(request.options.headers.authorization, 'Bearer secret-key');
+  assert.equal(request.body.type, 'coding-assistant');
+  assert.equal(stored.apiKey, 'secret-key');
+});
+
 test('main OCR captures the primary display in memory and broadcasts only the result', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const events = [];

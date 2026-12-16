@@ -21,6 +21,7 @@ const { createSuggestionProvider } = require('../../../packages/providers/sugges
 const { createHttpInterviewAssistant } = require('../../../packages/providers/interview-assistant-http.cjs');
 const { createCodingAssistantProvider } = require('../../../packages/providers/coding-assistant.cjs');
 const { createHttpCodingAssistant } = require('../../../packages/providers/coding-assistant-http.cjs');
+const { createModelSettingsStore, normalizeModelSettings, publicModelSettings } = require('../../../packages/core/model-settings.cjs');
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
 const { buildReport: buildCapabilityReport } = require('../../../tools/local-capability-preflight.cjs');
@@ -178,26 +179,55 @@ function createAppDependencies(options = {}) {
     operationQueue = next.catch(() => {});
     return next;
   };
-  let assistant = options.assistant || null;
-  const assistantEndpoint = options.assistantEndpoint ?? process.env.CODING_HELP_ASSISTANT_URL;
-  if (!assistant && assistantEndpoint) {
+  const modelSettingsStore = options.modelSettingsStore || (options.settingsPath ? createModelSettingsStore(options.settingsPath) : null);
+  let savedModelSettings = null;
+  try { savedModelSettings = modelSettingsStore?.read?.() || null; } catch { savedModelSettings = null; }
+  const explicitAssistant = options.assistant || null;
+  const explicitSuggestions = options.suggestions || null;
+  const explicitCoding = options.coding || options.codingAssistant || null;
+  const environmentModelSettings = () => normalizeModelSettings({
+    endpoint: options.codingAssistantEndpoint ?? options.assistantEndpoint ?? process.env.CODING_HELP_CODING_URL ?? process.env.CODING_HELP_ASSISTANT_URL,
+    apiKey: options.codingAssistantApiKey ?? options.assistantApiKey ?? process.env.CODING_HELP_CODING_API_KEY ?? process.env.CODING_HELP_ASSISTANT_API_KEY,
+    model: options.codingAssistantModel ?? options.assistantModel ?? process.env.CODING_HELP_CODING_MODEL ?? process.env.CODING_HELP_ASSISTANT_MODEL,
+  });
+  const effectiveModelSettings = () => savedModelSettings || environmentModelSettings();
+  let assistant = explicitAssistant;
+  let assistantEndpoint = null;
+  function rebuildAssistant() {
+    if (explicitAssistant) { assistant = explicitAssistant; assistantEndpoint = null; return; }
+    const settings = effectiveModelSettings();
+    assistantEndpoint = settings.endpoint || null;
+    if (!assistantEndpoint) { assistant = null; return; }
     try {
-      assistant = createHttpInterviewAssistant({ endpoint: assistantEndpoint, apiKey: options.assistantApiKey ?? process.env.CODING_HELP_ASSISTANT_API_KEY, model: options.assistantModel ?? process.env.CODING_HELP_ASSISTANT_MODEL, fetchImpl: options.assistantFetch || globalThis.fetch });
+      assistant = createHttpInterviewAssistant({ endpoint: assistantEndpoint, apiKey: settings.apiKey, model: settings.model, fetchImpl: options.assistantFetch || globalThis.fetch });
     } catch { assistant = null; }
   }
-  const suggestions = options.suggestions || createSuggestionProvider({ remote: assistant });
-  let suggestionQueue = Promise.resolve();
-  const assistantDiagnostics = () => ({ mode: assistant ? 'remote' : 'local', endpointConfigured: Boolean(assistantEndpoint), modelConfigured: Boolean(options.assistantModel ?? process.env.CODING_HELP_ASSISTANT_MODEL) });
-  let codingRemote = null;
-  const codingAssistantEndpoint = options.codingAssistantEndpoint ?? process.env.CODING_HELP_CODING_URL;
-  if (codingAssistantEndpoint) {
-    try {
-      codingRemote = createHttpCodingAssistant({ endpoint: codingAssistantEndpoint, apiKey: options.codingAssistantApiKey ?? process.env.CODING_HELP_CODING_API_KEY, model: options.codingAssistantModel ?? process.env.CODING_HELP_CODING_MODEL, fetchImpl: options.codingAssistantFetch || globalThis.fetch });
-    } catch { codingRemote = null; }
+  rebuildAssistant();
+  let suggestions = explicitSuggestions || createSuggestionProvider({ remote: assistant });
+  function rebuildSuggestions() {
+    suggestions = explicitSuggestions || createSuggestionProvider({ remote: assistant });
   }
-  const coding = options.coding || options.codingAssistant || (codingRemote ? createCodingAssistantProvider({ remote: codingRemote }) : null);
+  let suggestionQueue = Promise.resolve();
+  const assistantDiagnostics = () => ({ mode: assistant ? 'remote' : 'local', endpointConfigured: Boolean(assistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
+  let codingRemote = null;
+  let codingAssistantEndpoint = null;
+  let coding = explicitCoding;
+  function rebuildCoding() {
+    if (explicitCoding) { coding = explicitCoding; codingRemote = null; codingAssistantEndpoint = null; return; }
+    const settings = effectiveModelSettings();
+    codingAssistantEndpoint = settings.endpoint || null;
+    codingRemote = null;
+    if (codingAssistantEndpoint) {
+      try {
+        codingRemote = createHttpCodingAssistant({ endpoint: codingAssistantEndpoint, apiKey: settings.apiKey, model: settings.model, fetchImpl: options.codingAssistantFetch || globalThis.fetch });
+      } catch { codingRemote = null; }
+    }
+    coding = codingRemote ? createCodingAssistantProvider({ remote: codingRemote }) : null;
+  }
+  rebuildCoding();
+  function rebuildModelProviders() { rebuildAssistant(); rebuildSuggestions(); rebuildCoding(); }
   let codingQueue = Promise.resolve();
-  const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(options.codingAssistantModel ?? process.env.CODING_HELP_CODING_MODEL) });
+  const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
   const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({ deep: request.deep === true }));
   const electron = options.electron || null;
   const desktopCapturer = options.desktopCapturer || electron?.desktopCapturer;
@@ -480,6 +510,34 @@ function createAppDependencies(options = {}) {
     'auth.login': ({ email, password }) => auth.login(email, password),
     'auth.logout': () => serialize(async () => { await stopSession(); await auth.logout(); return { ok: true }; }),
     'auth.get-session': () => auth.getSession(),
+    'settings.get-model': () => publicModelSettings(effectiveModelSettings()),
+    'settings.save-model': (payload) => {
+      try {
+        const current = effectiveModelSettings();
+        const next = normalizeModelSettings({
+          endpoint: payload.endpoint === undefined ? current.endpoint : payload.endpoint,
+          apiKey: payload.apiKey?.trim() ? payload.apiKey : current.apiKey,
+          model: payload.model === undefined ? current.model : payload.model,
+        });
+        if (!modelSettingsStore) throw new Error('Model settings storage is unavailable.');
+        modelSettingsStore.write(next);
+        savedModelSettings = next;
+        rebuildModelProviders();
+        return publicModelSettings(savedModelSettings);
+      } catch (error) {
+        return { ok: false, error: { code: 'INVALID_MODEL_SETTINGS', message: error?.message || 'Model settings are invalid.' } };
+      }
+    },
+    'settings.clear-model': () => {
+      try {
+        modelSettingsStore?.clear?.();
+        savedModelSettings = null;
+        rebuildModelProviders();
+        return publicModelSettings(effectiveModelSettings());
+      } catch {
+        return { ok: false, error: { code: 'MODEL_SETTINGS_CLEAR_FAILED', message: 'Model settings could not be cleared.' } };
+      }
+    },
     'session.start': ({ title, language, notes }) => serialize(() => startSession({ title, language, notes })),
     'session.pause': () => serialize(() => {
       if (session.getSnapshot().state !== 'active') return session.getSnapshot();
@@ -577,13 +635,13 @@ function createAppDependencies(options = {}) {
     shutdownPromise ||= serialize(async () => { unregisterScreenOcrShortcut(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await codingQueue; await persistenceQueue; await stopApi(); });
     return shutdownPromise;
   };
-  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, suggestions, coding, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, ocrPrimaryDisplay, emit };
+  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, ocrPrimaryDisplay, emit };
 }
 
 function runElectronApp(electron) {
   const { app, ipcMain, screen, desktopCapturer } = electron;
   const userData = app.getPath('userData');
-  const deps = createAppDependencies({ electron, screen, desktopCapturer, localApi: electron.__localApi, storePath: path.join(userData, 'local-rebuild-auth.json'), sessionStorePath: path.join(userData, 'local-rebuild-sessions.json') });
+  const deps = createAppDependencies({ electron, screen, desktopCapturer, localApi: electron.__localApi, storePath: path.join(userData, 'local-rebuild-auth.json'), sessionStorePath: path.join(userData, 'local-rebuild-sessions.json'), settingsPath: path.join(userData, 'local-rebuild-model-settings.json') });
   deps.registerIpc(ipcMain);
   app.whenReady().then(async () => { deps.registerMediaPermissions(); deps.registerScreenOcrShortcut(electron.globalShortcut); try { await deps.ensureApiStarted(); } catch { deps.setOfflineMode(); } deps.createWindows(); });
   let quitting = false;
