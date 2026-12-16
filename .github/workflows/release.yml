@@ -95,6 +95,10 @@ jobs:
           "CODING_HELP_TESSERACT_DIR=$runtime" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           & (Join-Path $runtime 'tesseract.exe') --version
 
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress --yes
+
       - name: Run syntax and Windows bundle contract checks
         run: |
           npm run check
@@ -107,11 +111,44 @@ jobs:
           npm run build:windows
           npm run check:windows-bundle
 
+      - name: Build and verify Windows installer
+        env:
+          CODING_HELP_EXPECTED_REVISION: ${{ github.sha }}
+          CODING_HELP_BUNDLE_DIR: ${{ github.workspace }}\dist\interviewcoder-local-rebuild-windows-x64
+        run: |
+          npm run build:windows-installer
+          npm run check:windows-installer
+
       - name: Exercise packaged Windows Electron runtime
         env:
           CODING_HELP_SMOKE_APP_ROOT: ${{ github.workspace }}\dist\interviewcoder-local-rebuild-windows-x64\resources\app
           CODING_HELP_SMOKE_ELECTRON: ${{ github.workspace }}\dist\interviewcoder-local-rebuild-windows-x64\electron.exe
         run: npm run smoke:windows
+
+      - name: Install and exercise Windows installer
+        shell: pwsh
+        env:
+          CODING_HELP_INSTALL_ROOT: ${{ runner.temp }}\coding-help-installed
+        run: |
+          $version = node -p "require('./package.json').version"
+          $installer = "${{ github.workspace }}\dist\interviewcoder-local-rebuild-windows-x64-setup-$version.exe"
+          if (-not (Test-Path $installer)) { throw "Windows installer was not created: $installer" }
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $env:CODING_HELP_INSTALL_ROOT
+          $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$env:CODING_HELP_INSTALL_ROOT")
+          $install = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru -NoNewWindow
+          if ($install.ExitCode -ne 0) { throw "Windows installer exited with code $($install.ExitCode)." }
+          $appRoot = Join-Path $env:CODING_HELP_INSTALL_ROOT 'resources\app'
+          $electron = Join-Path $env:CODING_HELP_INSTALL_ROOT 'electron.exe'
+          if (-not (Test-Path $electron)) { throw "Installed Electron runtime is missing: $electron" }
+          if (-not (Test-Path (Join-Path $appRoot 'package.json'))) { throw "Installed app payload is missing: $appRoot" }
+          $env:CODING_HELP_SMOKE_APP_ROOT = $appRoot
+          $env:CODING_HELP_SMOKE_ELECTRON = $electron
+          npm run smoke:windows
+          $uninstaller = Join-Path $env:CODING_HELP_INSTALL_ROOT 'unins000.exe'
+          if (-not (Test-Path $uninstaller)) { throw "Windows uninstaller is missing: $uninstaller" }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru -NoNewWindow
+          if ($uninstall.ExitCode -ne 0) { throw "Windows uninstaller exited with code $($uninstall.ExitCode)." }
+          if (Test-Path $electron) { throw 'Windows installer uninstall left the Electron runtime behind.' }
 
       - name: Create Windows release ZIP
         shell: pwsh
@@ -123,6 +160,8 @@ jobs:
           Compress-Archive -Path "$bundle\*" -DestinationPath "$release\interviewcoder-local-rebuild-windows-x64.zip" -CompressionLevel Optimal -Force
           Copy-Item "$bundle\bundle-manifest.json" "$release\interviewcoder-local-rebuild-windows-x64.bundle-manifest.json"
           Copy-Item "$bundle\sbom.cdx.json" "$release\interviewcoder-local-rebuild-windows-x64.sbom.cdx.json"
+          Copy-Item "dist/interviewcoder-local-rebuild-windows-x64-setup-$version.exe" "$release\interviewcoder-local-rebuild-windows-x64-setup.exe"
+          Copy-Item "dist/interviewcoder-local-rebuild-windows-x64-setup-$version.exe.manifest.json" "$release\interviewcoder-local-rebuild-windows-x64-setup.manifest.json"
 
       - name: Upload Windows release assets
         uses: actions/upload-artifact@v4
@@ -152,7 +191,7 @@ jobs:
         run: |
           set -euo pipefail
           cd release-assets
-          sha256sum interviewcoder-local-rebuild-linux-x64.deb interviewcoder-local-rebuild-windows-x64.zip > SHA256SUMS
+          sha256sum interviewcoder-local-rebuild-linux-x64.deb interviewcoder-local-rebuild-windows-x64.zip interviewcoder-local-rebuild-windows-x64-setup.exe > SHA256SUMS
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -163,8 +202,10 @@ jobs:
           files: |
             release-assets/interviewcoder-local-rebuild-linux-x64.deb
             release-assets/interviewcoder-local-rebuild-windows-x64.zip
+            release-assets/interviewcoder-local-rebuild-windows-x64-setup.exe
             release-assets/SHA256SUMS
             release-assets/interviewcoder-local-rebuild-linux-x64.bundle-manifest.json
             release-assets/interviewcoder-local-rebuild-linux-x64.sbom.cdx.json
             release-assets/interviewcoder-local-rebuild-windows-x64.bundle-manifest.json
             release-assets/interviewcoder-local-rebuild-windows-x64.sbom.cdx.json
+            release-assets/interviewcoder-local-rebuild-windows-x64-setup.manifest.json

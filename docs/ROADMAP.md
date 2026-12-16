@@ -44,6 +44,7 @@
 - [x] **SBOM 与发布清单**：`npm run sbom` 生成 CycloneDX 1.5，Linux bundle 内置 SBOM，bundle/Debian checker 会校验依赖、版本和来源提交；生产代码签名仍待发布密钥。
 - [x] **Linux 可安装桌面包**：生成 Debian x64 包，提供 `/opt` bundle、系统启动器和桌面入口，并在 CI 解包复验 manifest；代码签名和自动更新仍未完成。
 - [x] **Windows x64 portable 发布包**：GitHub Windows runner 安装并裁剪 Tesseract runtime，内置 `eng`/`chi_sim` 语言数据，构建后通过 bundle checker 和真实 Electron smoke；传统安装器、代码签名和自动更新仍未完成。
+- [x] **Windows x64 可安装发布包**：从同一个已校验 bundle 生成 Inno Setup 安装器，创建开始菜单/桌面快捷方式和卸载入口；Windows CI 会在临时目录真实安装、运行 packaged Electron smoke、卸载并检查 runtime 清理；代码签名和自动更新仍未完成。
 - [x] **本地 ASR 生命周期管理**：可选 supervisor 以 loopback `/healthz` 为就绪条件，使用无 shell 的 JSON argv 启动子进程，有限重试、静态错误、SIGTERM/SIGKILL 清理和状态暴露均有自动化测试；实际模型和识别质量仍未验证。
 
 ## 后续目标与完成条件

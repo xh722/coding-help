@@ -5,42 +5,101 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright-core');
+const { formatDiagnostics } = require('./windows-smoke-diagnostics.cjs');
 
-async function main() {
-  const repo = path.resolve(process.env.CODING_HELP_SMOKE_APP_ROOT || path.resolve(__dirname, '..'));
+function appendOutput(target, key, chunk) {
+  const value = String(chunk || '');
+  target[key] = `${target[key]}${value}`.slice(-8000);
+}
+
+function isDashboard(window) {
+  const url = window.url();
+  try { return new URL(url).pathname.toLowerCase().endsWith('/index.html'); } catch { return url.toLowerCase().endsWith('/index.html'); }
+}
+
+async function readPageState(page) {
+  if (!page) return {};
+  async function text(selector) {
+    try { return (await page.locator(selector).textContent())?.trim() || ''; } catch { return ''; }
+  }
+  let ocrButtonDisabled = '';
+  try { ocrButtonDisabled = String(await page.locator('#screen-ocr').isDisabled()); } catch {}
+  return { url: page.url(), authBadge: await text('#auth-badge'), ocrStatus: await text('#screen-ocr-status'), ocrButtonDisabled };
+}
+
+function attachPageDiagnostics(page, state) {
+  page.on('pageerror', (error) => state.pageErrors.push(error.message));
+  page.on('console', (message) => state.consoleMessages.push(`${message.type()}: ${message.text()}`));
+  page.on('requestfailed', (request) => state.requestFailures.push(`${request.url()}: ${request.failure()?.errorText || 'unknown failure'}`));
+  page.on('crash', () => state.pageErrors.push('renderer process crashed'));
+}
+
+async function runSmoke({
+  electronApi = _electron,
+  appRoot = process.env.CODING_HELP_SMOKE_APP_ROOT || path.resolve(__dirname, '..'),
+  executablePath = process.env.CODING_HELP_SMOKE_ELECTRON || require('electron'),
+  launchTimeoutMs = 30000,
+  dashboardTimeoutMs = 20000,
+} = {}) {
+  const repo = path.resolve(appRoot);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-windows-smoke-'));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   const args = [repo, `--user-data-dir=${path.join(root, 'profile')}`, '--disable-gpu'];
+  const state = { phase: 'prepare launch', appRoot: repo, executablePath, args, pageErrors: [], consoleMessages: [], requestFailures: [], processOutput: { stdout: '', stderr: '' } };
   let desktop;
   try {
-    desktop = await _electron.launch({ executablePath: process.env.CODING_HELP_SMOKE_ELECTRON || require('electron'), args, env, timeout: 30000 });
+    state.phase = 'launch Electron';
+    desktop = await electronApi.launch({ executablePath, args, env, timeout: launchTimeoutMs });
+    const child = typeof desktop.process === 'function' ? desktop.process() : null;
+    child?.stdout?.on('data', (chunk) => appendOutput(state.processOutput, 'stdout', chunk));
+    child?.stderr?.on('data', (chunk) => appendOutput(state.processOutput, 'stderr', chunk));
+
+    state.phase = 'find dashboard';
     let page;
-    const deadline = Date.now() + 20000;
+    const deadline = Date.now() + dashboardTimeoutMs;
     while (!page && Date.now() < deadline) {
-      page = desktop.windows().find((window) => window.url().endsWith('/index.html'));
+      page = desktop.windows().find(isDashboard);
       if (!page) await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.ok(page, 'Windows dashboard did not load');
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    attachPageDiagnostics(page, state);
+
+    state.phase = 'wait for login form';
     await page.locator('#login-form').waitFor({ state: 'visible' });
+    state.phase = 'sign in';
     await page.locator('#password').fill('local-dev-password');
     await page.locator('#login-form button[type=submit]').click();
-    await page.waitForFunction(() => document.getElementById('auth-badge').textContent.startsWith('Signed in:'));
+    await page.waitForFunction(() => document.getElementById('auth-badge').textContent.startsWith('Signed in:'), null, { timeout: 10000 });
+    state.phase = 'verify model settings';
     assert.equal(await page.locator('#model-endpoint').isVisible(), true);
+    state.phase = 'trigger OCR';
     await page.locator('#screen-ocr').click();
+    state.phase = 'wait for OCR result';
     await page.waitForFunction(() => {
       const status = document.getElementById('screen-ocr-status')?.textContent || '';
       return status && status !== 'Ready' && status !== 'Recognizing primary display';
     }, null, { timeout: 10000 });
     assert.ok((await page.locator('#screen-ocr-status').textContent()).trim().length > 0);
-    assert.deepEqual(errors, []);
+    assert.deepEqual(state.pageErrors, []);
     console.log('Windows Electron smoke PASS: packaged dashboard/login/model settings/OCR status.');
+  } catch (error) {
+    const page = desktop?.windows?.().find(isDashboard);
+    const diagnostic = formatDiagnostics({ ...state, ...(await readPageState(page)), error: error.stack || error.message });
+    console.error(`Windows Electron smoke FAILED\n${diagnostic}`);
+    throw error;
   } finally {
-    if (desktop) await desktop.close();
+    if (desktop) {
+      try { await desktop.close(); } catch {}
+    }
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+async function main() {
+  await runSmoke();
+}
+
+if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
+
+module.exports = { isDashboard, readPageState, runSmoke };

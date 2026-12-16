@@ -25,6 +25,22 @@ npm run check:linux-bundle
 
 `npm run local:preflight -- --json` 汇总 OCR、音频硬件、ASR 模型和 GPG/TAR 工具状态。报告把每项标为 `ready`、`unavailable` 或 `needs_configuration`，默认只生成诊断结果；增加 `--strict` 才会在仍有未验证能力时返回退出码 2。该命令不联网、不打开录音流、不读取屏幕，也不会输出设备名、模型路径或异常正文。
 
+## Windows 安装包
+
+GitHub Release 同时提供 Windows x64 安装器和 portable ZIP。普通使用者优先下载 `interviewcoder-local-rebuild-windows-x64-setup.exe`，双击后选择安装目录；安装器创建开始菜单和桌面快捷方式，并提供系统卸载入口。安装器包含 Electron runtime、应用代码和 Windows 内置 Tesseract OCR，不需要另装 Node.js 或 Tesseract。当前安装器未签名，Windows SmartScreen 可能需要用户确认；下载后可用 Release 中的 `SHA256SUMS` 校验文件。
+
+只有需要从源码复现 Windows 安装器时，才在 Windows x64 runner 或本机安装 Node.js 24、Tesseract runtime 和 Inno Setup 6，然后执行：
+
+```powershell
+npm ci
+npm run build:windows
+npm run check:windows-bundle
+npm run build:windows-installer
+npm run check:windows-installer
+```
+
+安装目录只放程序文件；模型 endpoint、API key 和会话数据仍保存在当前 Windows 用户的 Electron `userData` 目录，卸载程序不会把这些用户数据上传到网络。首次启动后，在 `MODEL API / Connect your model` 卡片填写对方提供的 endpoint、API key 和可选模型名即可。
+
 准备本地 `faster-whisper` runtime 时，先使用只读检查：
 
 ```bash

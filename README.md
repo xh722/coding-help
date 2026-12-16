@@ -38,6 +38,7 @@
 | 原版自动更新链 | 未完成 | 只保留静态逆向证据，未接入原版更新源 |
 | Linux x64 桌面 bundle / Debian 包 | 已完成，签名待做 | 可复现复制 Electron runtime + 本地应用，生成 SHA-256 manifest，并可生成 Debian x64 包；不包含原版安装器或 native 文件 |
 | Windows x64 portable ZIP | 已完成发布链路，签名待做 | GitHub Windows runner 生成真实 Windows Electron runtime 和内置 Tesseract OCR，解压后通过 `run.cmd` 启动；不包含原版安装器或 native agent |
+| Windows x64 安装器 | 已接入发布链路，签名待做 | GitHub Windows runner 使用 Inno Setup 生成带开始菜单/桌面快捷方式和卸载入口的安装包，并在安装后运行 Electron smoke；当前安装包未签名，可能触发 SmartScreen 提示 |
 | 离线签名更新与回滚 | 已完成本地链路，本机 GPG/TAR 已验证，生产密钥待配 | 本地 GPG detached signature、归档哈希、tar 路径检查、原子 `current/previous` 指针和失败清理；`npm run update:verify -- --json` 使用临时密钥验证签名、安装和回滚；不连接原版更新服务器 |
 | 本地会话备份导入/导出 | 已完成 | Dashboard 导出和导入版本化 JSON；递归清理认证凭据，冲突整批拒绝，不上传网络 |
 | SBOM 与发布清单 | 已完成本地生成，生产签名待配 | `npm run sbom` 生成 CycloneDX 1.5，Linux bundle 和 Debian checker 会验证 SBOM；代码签名仍需发布密钥 |
@@ -51,7 +52,8 @@
 
 | 平台 | 下载 | 使用方式 |
 |---|---|---|
-| Windows 10/11 x64 | [下载 Windows portable ZIP](https://github.com/xh722/coding-help/releases/latest/download/interviewcoder-local-rebuild-windows-x64.zip) | 解压后双击 `run.cmd` |
+| Windows 10/11 x64（推荐） | [下载 Windows 安装器](https://github.com/xh722/coding-help/releases/latest/download/interviewcoder-local-rebuild-windows-x64-setup.exe) | 双击安装，开始菜单/桌面启动，系统“已安装的应用”中卸载 |
+| Windows 10/11 x64（免安装） | [下载 Windows portable ZIP](https://github.com/xh722/coding-help/releases/latest/download/interviewcoder-local-rebuild-windows-x64.zip) | 解压后双击 `run.cmd` |
 | Debian/Ubuntu x64 | [下载 Linux `.deb`](https://github.com/xh722/coding-help/releases/latest/download/interviewcoder-local-rebuild-linux-x64.deb) | `sudo apt install ./interviewcoder-local-rebuild-linux-x64.deb` |
 | 所有平台 | [查看 GitHub Releases](https://github.com/xh722/coding-help/releases) | 可查看版本、校验和与 SBOM |
 
@@ -104,9 +106,11 @@ bundle 只包含当前仓库的 `apps/`、`packages/`、`services/` 和已安装
 npm ci
 npm run build:windows
 npm run check:windows-bundle
+npm run build:windows-installer
+npm run check:windows-installer
 ```
 
-Windows bundle 使用当前平台 Electron runtime，并在 `resources/tesseract` 内携带 `tesseract.exe`、`eng` 和 `chi_sim` 语言数据；解压后通过 `run.cmd` 启动，不需要另外安装 Tesseract。不会把原版安装器或 native agent 放进发布包。正式下载包由 GitHub Release workflow 在 Windows runner 上生成，不能在 Linux 上伪造 Windows `.exe`。
+Windows bundle 使用当前平台 Electron runtime，并在 `resources/tesseract` 内携带 `tesseract.exe`、`eng` 和 `chi_sim` 语言数据；解压后通过 `run.cmd` 启动，不需要另外安装 Tesseract。Windows 安装器由 Windows runner 上的 Inno Setup 从同一个 bundle 生成，安装后创建快捷方式和卸载入口，并在 CI 中验证安装目录启动与卸载。不会把原版安装器或 native agent 放进发布包。正式下载包由 GitHub Release workflow 在 Windows runner 上生成，不能在 Linux 上伪造 Windows `.exe`。安装器当前未配置代码签名，Windows 可能显示 SmartScreen 警告；应从仓库 Release 页面下载并核对 `SHA256SUMS`。
 
 发布审计还可以生成本地 CycloneDX SBOM：
 
