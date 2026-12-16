@@ -72,6 +72,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install Windows OCR runtime
+        shell: pwsh
+        run: |
+          choco install tesseract --no-progress --yes
+          $candidates = @(
+            (Join-Path $env:ProgramFiles 'Tesseract-OCR'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Tesseract-OCR')
+          )
+          $runtime = $candidates | Where-Object { Test-Path (Join-Path $_ 'tesseract.exe') } | Select-Object -First 1
+          if (-not $runtime) {
+            $executable = Get-ChildItem -Path $env:ProgramFiles, ${env:ProgramFiles(x86)} -Filter tesseract.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($executable) { $runtime = $executable.Directory.FullName }
+          }
+          if (-not $runtime) { throw 'Tesseract runtime was not found after installation.' }
+          $tessdata = Join-Path $runtime 'tessdata'
+          New-Item -ItemType Directory -Force -Path $tessdata | Out-Null
+          $commit = 'ced78752cc61322fb554c280d13360b35b8684e4'
+          foreach ($language in @('eng', 'chi_sim')) {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata/$commit/$language.traineddata" -OutFile (Join-Path $tessdata "$language.traineddata")
+          }
+          "CODING_HELP_TESSERACT_DIR=$runtime" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & (Join-Path $runtime 'tesseract.exe') --version
+
       - name: Run syntax and Windows bundle contract checks
         run: |
           npm run check
@@ -83,6 +106,12 @@ jobs:
         run: |
           npm run build:windows
           npm run check:windows-bundle
+
+      - name: Exercise packaged Windows Electron runtime
+        env:
+          CODING_HELP_SMOKE_APP_ROOT: ${{ github.workspace }}\dist\interviewcoder-local-rebuild-windows-x64\resources\app
+          CODING_HELP_SMOKE_ELECTRON: ${{ github.workspace }}\dist\interviewcoder-local-rebuild-windows-x64\electron.exe
+        run: npm run smoke
 
       - name: Create Windows release ZIP
         shell: pwsh

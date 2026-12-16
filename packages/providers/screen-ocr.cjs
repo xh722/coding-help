@@ -13,6 +13,8 @@ function invalidResult() {
 
 function createScreenOcrProvider({
   spawnImpl = spawn,
+  executable = 'tesseract',
+  tessdataDir,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxInputBytes = DEFAULT_MAX_INPUT_BYTES,
   maxOutputChars = DEFAULT_MAX_OUTPUT_CHARS,
@@ -21,6 +23,8 @@ function createScreenOcrProvider({
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError('timeoutMs must be positive');
   if (!Number.isSafeInteger(maxInputBytes) || maxInputBytes <= 0) throw new RangeError('maxInputBytes must be positive');
   if (!Number.isSafeInteger(maxOutputChars) || maxOutputChars <= 0) throw new RangeError('maxOutputChars must be positive');
+  if (typeof executable !== 'string' || executable.length === 0 || executable.length > 4096) throw new TypeError('executable must be a non-empty path');
+  if (tessdataDir !== undefined && (typeof tessdataDir !== 'string' || tessdataDir.length === 0 || tessdataDir.length > 4096)) throw new TypeError('tessdataDir must be a non-empty path');
 
   return {
     recognize({ png, language = 'chi_sim+eng' } = {}) {
@@ -28,9 +32,11 @@ function createScreenOcrProvider({
       if (typeof language !== 'string' || !LANGUAGE_RE.test(language)) return Promise.resolve(invalidResult());
 
       const input = Buffer.from(png);
+      const args = ['stdin', 'stdout', '--psm', '6', '-l', language];
+      if (tessdataDir) args.push('--tessdata-dir', tessdataDir);
       let child;
       try {
-        child = spawnImpl('tesseract', ['stdin', 'stdout', '--psm', '6', '-l', language], {
+        child = spawnImpl(executable, args, {
           shell: false,
           stdio: ['pipe', 'pipe', 'pipe'],
         });

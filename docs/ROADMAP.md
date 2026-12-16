@@ -17,7 +17,7 @@
 - [x] **3b. 主屏屏幕 OCR**：快捷键 `CommandOrControl+Shift+O` 和 Dashboard 按钮捕获主屏全屏 PNG，在内存中调用固定 Tesseract argv；Tesseract 与中英文语言包已通过本机合成图验证，真实屏幕捕获和 Electron smoke 仍待有显示服务的环境验收。
 - [x] **3c. 本地 ASR 稳定性验收工具**：`asr:stability` 使用合成静音重复检查 loopback 健康、请求延迟、状态计数、最终健康状态和退出清理；它不替代真实语音质量、物理设备或平台权限验收。
 - [x] **3d. OCR 合成图回归与结果生命周期**：`ocr:verify` 使用固定合成 PNG 运行真实 Tesseract，只输出字符数/耗时/匹配状态；主进程拒绝并发 OCR，失败后允许下一次重试。
-- [ ] **4. 具体本地 ASR 模型服务**：在用户授权并部署 Whisper/Vosk 等模型服务后，接入已完成的 loopback 协议并验证语言、延迟和错误恢复；`faster-whisper tiny/base` 已完成真实模型、loopback 和桌面 supervisor 验证，`start:asr` 已可一条命令配置桌面端，但识别质量仍需更多带逐字参考的样本验收。
+- [ ] **4. 具体本地 ASR 模型服务**：在用户授权并部署 Whisper/Vosk 等模型服务后，接入已完成的 loopback 协议并验证语言、延迟和错误恢复；`faster-whisper tiny/base` 已完成真实模型、loopback 和桌面 supervisor 验证，`start:asr` 已可一条命令配置桌面端，但识别质量仍需更多带逐字参考的样本验收。若要做到只填远程模型 API，还需另行增加受控远程转写配置和隐私提示。
 - [x] **4c. 本地 ASR runtime setup**：`asr:setup` 默认只检查当前 Python 环境；显式传入 `--install` 才创建 `.runtime/asr-venv` 并安装锁定的 `faster-whisper` 依赖，显式传入 `--allow-model-download` 才允许命名模型下载；成功后输出 loopback 启动命令，但不把模型或服务打进仓库。
 - [x] **4a. 实时分段 ASR 传输**：loopback provider 按 5 秒窗口、500ms 音频重叠串行请求，录音中输出累计 partial、停止时输出去重 final；待处理窗口、累计文本、超时和停止取消均有硬上限。实际模型部署和识别质量仍属于 4 的待办。
 - [x] **4b. 流式转写 UI 与历史边界**：partial 在 Dashboard 中更新单一实时行，final 到达时替换临时行；partial 不写入会话历史，避免累计文本造成长会话膨胀；`smoke:streaming` 提供有 fake ASR 的 Electron 回归入口。
@@ -41,7 +41,8 @@
 - [x] **离线更新链**：`build:update`、`apply-update.cjs` 和 `docs/offline-updates.md` 已完成本地签名、完整性、原子切换、失败清理和回滚；网络下载、自动更新和原版 generic updater 仍未接入。
 - [x] **本地会话备份**：`session.export`/`session.import` 和 Dashboard 导入/导出已完成版本化 JSON、敏感字段清理、认证保护、主进程 schema 校验和冲突整批拒绝；跨版本迁移仍未开放。
 - [x] **SBOM 与发布清单**：`npm run sbom` 生成 CycloneDX 1.5，Linux bundle 内置 SBOM，bundle/Debian checker 会校验依赖、版本和来源提交；生产代码签名仍待发布密钥。
-- [x] **Linux 可安装桌面包**：生成 Debian x64 包，提供 `/opt` bundle、系统启动器和桌面入口，并在 CI 解包复验 manifest；代码签名、自动更新和 Windows/macOS 安装包仍未完成。
+- [x] **Linux 可安装桌面包**：生成 Debian x64 包，提供 `/opt` bundle、系统启动器和桌面入口，并在 CI 解包复验 manifest；代码签名和自动更新仍未完成。
+- [x] **Windows x64 portable 发布包**：GitHub Windows runner 安装并裁剪 Tesseract runtime，内置 `eng`/`chi_sim` 语言数据，构建后通过 bundle checker 和真实 Electron smoke；传统安装器、代码签名和自动更新仍未完成。
 - [x] **本地 ASR 生命周期管理**：可选 supervisor 以 loopback `/healthz` 为就绪条件，使用无 shell 的 JSON argv 启动子进程，有限重试、静态错误、SIGTERM/SIGKILL 清理和状态暴露均有自动化测试；实际模型和识别质量仍未验证。
 
 ## 后续目标与完成条件

@@ -45,6 +45,22 @@ test('OCR provider invokes fixed tesseract argv and returns bounded text', async
   assert.deepEqual(child.input, Buffer.from('png-bytes'));
 });
 
+test('OCR provider can use a bundled executable and tessdata prefix', async () => {
+  let invocation;
+  const provider = createScreenOcrProvider({
+    executable: '/bundle/tesseract/tesseract.exe',
+    tessdataDir: '/bundle/tesseract/tessdata',
+    spawnImpl: (command, args, options) => {
+      invocation = { command, args, options };
+      return fakeChild({ output: 'bundled' });
+    },
+  });
+  const result = await provider.recognize({ png: Buffer.from('png-bytes') });
+  assert.deepEqual(result, { ok: true, text: 'bundled', language: 'chi_sim+eng', chars: 7 });
+  assert.equal(invocation.command, '/bundle/tesseract/tesseract.exe');
+  assert.deepEqual(invocation.args, ['stdin', 'stdout', '--psm', '6', '-l', 'chi_sim+eng', '--tessdata-dir', '/bundle/tesseract/tessdata']);
+});
+
 test('OCR provider returns static unavailable result for missing executable or non-zero exit', async () => {
   const missing = createScreenOcrProvider({ spawnImpl: () => { throw Object.assign(new Error('/private/tool'), { code: 'ENOENT' }); } });
   assert.deepEqual(await missing.recognize({ png: Buffer.from('png') }), { ok: false, code: 'OCR_UNAVAILABLE' });

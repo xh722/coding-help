@@ -10,9 +10,10 @@ function unavailable(requiredLanguages) {
   return { ok: false, code: 'OCR_UNAVAILABLE', languages: [], missing: [...requiredLanguages] };
 }
 
-function runProbe(args, runner) {
+function runProbe(args, runner, { executable = 'tesseract', tessdataDir } = {}) {
   try {
-    const result = runner('tesseract', args, {
+    const probeArgs = tessdataDir ? [...args, '--tessdata-dir', tessdataDir] : args;
+    const result = runner(executable, probeArgs, {
       shell: false,
       encoding: 'utf8',
       timeout: PROBE_TIMEOUT_MS,
@@ -35,10 +36,11 @@ function parseLanguages(output) {
   return [...languages].sort();
 }
 
-function inspectEnvironment({ runner = spawnSync, requiredLanguages = REQUIRED_LANGUAGES } = {}) {
+function inspectEnvironment({ runner = spawnSync, requiredLanguages = REQUIRED_LANGUAGES, executable = 'tesseract', tessdataDir } = {}) {
   const required = [...requiredLanguages];
-  if (!runProbe(['--version'], runner)) return unavailable(required);
-  const output = runProbe(['--list-langs'], runner);
+  const probeOptions = { executable, tessdataDir };
+  if (!runProbe(['--version'], runner, probeOptions)) return unavailable(required);
+  const output = runProbe(['--list-langs'], runner, probeOptions);
   if (output === null) return unavailable(required);
   const languages = parseLanguages(output);
   const missing = required.filter((language) => !languages.includes(language));

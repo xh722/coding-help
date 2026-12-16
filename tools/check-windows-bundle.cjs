@@ -13,8 +13,19 @@ if (manifest.schemaVersion !== 1 || manifest.platform !== 'win32-x64') throw new
 const expectedRevision = process.env.CODING_HELP_EXPECTED_REVISION;
 if (expectedRevision && manifest.sourceRevision !== expectedRevision) throw new Error(`Bundle source revision mismatch: expected ${expectedRevision}, got ${manifest.sourceRevision || 'missing'}.`);
 
-for (const required of ['electron.exe', 'run.cmd', path.join('resources', 'app', 'package.json'), 'sbom.cdx.json']) {
-  if (!fs.existsSync(path.join(root, required))) throw new Error(`Windows bundle file is missing: ${path.join(root, required)}`);
+for (const required of [
+  'electron.exe',
+  'run.cmd',
+  path.join('resources', 'app', 'package.json'),
+  path.join('resources', 'tesseract', 'tesseract.exe'),
+  path.join('resources', 'tesseract', 'tessdata', 'chi_sim.traineddata'),
+  path.join('resources', 'tesseract', 'tessdata', 'eng.traineddata'),
+  'sbom.cdx.json',
+]) {
+  if (!fs.existsSync(path.join(root, required))) {
+    const category = required.startsWith('resources\\tesseract') || required.startsWith('resources/tesseract') ? 'bundled OCR runtime' : 'Windows bundle file';
+    throw new Error(`Missing ${category}: ${path.join(root, required)}`);
+  }
 }
 const launcher = fs.readFileSync(path.join(root, 'run.cmd'), 'utf8');
 if (!/electron\.exe/i.test(launcher) || !/resources[\\/]app/i.test(launcher)) throw new Error('Windows bundle launcher does not target the embedded app.');

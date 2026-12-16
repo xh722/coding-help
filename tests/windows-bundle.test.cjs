@@ -16,6 +16,9 @@ function fixtureBundle() {
   const files = {
     'electron.exe': 'MZ fixture electron runtime\n',
     'run.cmd': '@echo off\n"%~dp0electron.exe" "%~dp0resources\\app" %*\n',
+    'resources/tesseract/tesseract.exe': 'MZ fixture tesseract runtime\n',
+    'resources/tesseract/tessdata/chi_sim.traineddata': 'fixture chinese language data\n',
+    'resources/tesseract/tessdata/eng.traineddata': 'fixture english language data\n',
     'resources/app/package.json': '{"name":"interviewcoder-local-rebuild","version":"0.1.0","main":"apps/desktop/main/index.cjs"}\n',
     'sbom.cdx.json': JSON.stringify({
       bomFormat: 'CycloneDX',
@@ -94,6 +97,24 @@ test('Windows bundle checker rejects original native artifacts', () => {
     });
     assert.notEqual(result.status, 0);
     assert.match(`${result.stdout}\n${result.stderr}`, /Forbidden original artifact/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Windows bundle checker rejects a portable bundle without bundled OCR runtime', () => {
+  const root = fixtureBundle();
+  try {
+    fs.rmSync(path.join(root, 'resources', 'tesseract'), { recursive: true, force: true });
+    const manifest = makeManifest(root, 'a'.repeat(40));
+    fs.writeFileSync(path.join(root, 'bundle-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+    const result = spawnSync(process.execPath, ['tools/check-windows-bundle.cjs', root], {
+      cwd: repo,
+      env: { ...process.env, CODING_HELP_EXPECTED_REVISION: 'a'.repeat(40) },
+      encoding: 'utf8',
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(`${result.stdout}\n${result.stderr}`, /bundled OCR runtime/i);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

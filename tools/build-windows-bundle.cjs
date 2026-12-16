@@ -9,6 +9,11 @@ const { createSbom } = require('./generate-sbom.cjs');
 const repo = path.resolve(__dirname, '..');
 const defaultOutput = path.join(repo, 'dist', 'interviewcoder-local-rebuild-windows-x64');
 const appFiles = ['apps', 'packages', 'services'];
+const requiredOcrFiles = [
+  path.join('tesseract.exe'),
+  path.join('tessdata', 'chi_sim.traineddata'),
+  path.join('tessdata', 'eng.traineddata'),
+];
 
 function walk(root) {
   const files = [];
@@ -51,6 +56,38 @@ function sourceRevision() {
   }
 }
 
+function findTesseractRuntime() {
+  const candidates = [
+    process.env.CODING_HELP_TESSERACT_DIR,
+    process.env.ProgramFiles ? path.join(process.env.ProgramFiles, 'Tesseract-OCR') : null,
+    process.env['ProgramFiles(x86)'] ? path.join(process.env['ProgramFiles(x86)'], 'Tesseract-OCR') : null,
+  ].filter(Boolean).map((candidate) => path.resolve(candidate));
+  for (const candidate of candidates) {
+    if (requiredOcrFiles.every((file) => fs.existsSync(path.join(candidate, file)))) return candidate;
+  }
+  throw new Error('Windows Tesseract runtime with chi_sim and eng language data is required. Set CODING_HELP_TESSERACT_DIR.');
+}
+
+function copyTesseractRuntime(source, destination) {
+  fs.rmSync(destination, { recursive: true, force: true });
+  fs.mkdirSync(destination, { recursive: true });
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    if (entry.name.toLowerCase() === 'tessdata' && entry.isDirectory()) {
+      const tessdata = path.join(destination, 'tessdata');
+      fs.mkdirSync(tessdata, { recursive: true });
+      for (const language of ['chi_sim.traineddata', 'eng.traineddata', 'osd.traineddata']) {
+        const input = path.join(source, 'tessdata', language);
+        if (fs.existsSync(input)) fs.copyFileSync(input, path.join(tessdata, language));
+      }
+      continue;
+    }
+    if (entry.isFile()) fs.copyFileSync(path.join(source, entry.name), path.join(destination, entry.name));
+  }
+  for (const required of requiredOcrFiles) {
+    if (!fs.existsSync(path.join(destination, required))) throw new Error(`Tesseract runtime copy is missing ${required}.`);
+  }
+}
+
 function build(output = process.env.CODING_HELP_BUNDLE_DIR || defaultOutput) {
   output = path.resolve(output);
   fs.rmSync(output, { recursive: true, force: true });
@@ -68,6 +105,9 @@ function build(output = process.env.CODING_HELP_BUNDLE_DIR || defaultOutput) {
   for (const directory of appFiles) {
     fs.cpSync(path.join(repo, directory), path.join(appRoot, directory), { recursive: true, dereference: false });
   }
+
+  const tesseractSource = findTesseractRuntime();
+  copyTesseractRuntime(tesseractSource, path.join(output, 'resources', 'tesseract'));
 
   const packageJson = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
   fs.writeFileSync(
@@ -121,4 +161,4 @@ if (require.main === module) {
   console.log(`Electron: ${result.manifest.electronVersion}`);
 }
 
-module.exports = { build, makeManifest, walk, defaultOutput };
+module.exports = { build, copyTesseractRuntime, findTesseractRuntime, makeManifest, walk, defaultOutput };

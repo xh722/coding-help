@@ -37,7 +37,7 @@
 | 真实云端 AI/账户/订阅 | 未完成 | 原版服务端逻辑不在安装包中，无法从客户端完整恢复 |
 | 原版自动更新链 | 未完成 | 只保留静态逆向证据，未接入原版更新源 |
 | Linux x64 桌面 bundle / Debian 包 | 已完成，签名待做 | 可复现复制 Electron runtime + 本地应用，生成 SHA-256 manifest，并可生成 Debian x64 包；不包含原版安装器或 native 文件 |
-| Windows x64 portable ZIP | 已完成发布链路，签名待做 | GitHub Windows runner 生成真实 Windows Electron runtime，解压后通过 `run.cmd` 启动；不包含原版安装器或 native agent |
+| Windows x64 portable ZIP | 已完成发布链路，签名待做 | GitHub Windows runner 生成真实 Windows Electron runtime 和内置 Tesseract OCR，解压后通过 `run.cmd` 启动；不包含原版安装器或 native agent |
 | 离线签名更新与回滚 | 已完成本地链路，本机 GPG/TAR 已验证，生产密钥待配 | 本地 GPG detached signature、归档哈希、tar 路径检查、原子 `current/previous` 指针和失败清理；`npm run update:verify -- --json` 使用临时密钥验证签名、安装和回滚；不连接原版更新服务器 |
 | 本地会话备份导入/导出 | 已完成 | Dashboard 导出和导入版本化 JSON；递归清理认证凭据，冲突整批拒绝，不上传网络 |
 | SBOM 与发布清单 | 已完成本地生成，生产签名待配 | `npm run sbom` 生成 CycloneDX 1.5，Linux bundle 和 Debian checker 会验证 SBOM；代码签名仍需发布密钥 |
@@ -106,7 +106,7 @@ npm run build:windows
 npm run check:windows-bundle
 ```
 
-Windows bundle 使用当前平台 Electron runtime，解压后通过 `run.cmd` 启动；不会把原版安装器或 native agent 放进发布包。正式下载包由 GitHub Release workflow 在 Windows runner 上生成，不能在 Linux 上伪造 Windows `.exe`。
+Windows bundle 使用当前平台 Electron runtime，并在 `resources/tesseract` 内携带 `tesseract.exe`、`eng` 和 `chi_sim` 语言数据；解压后通过 `run.cmd` 启动，不需要另外安装 Tesseract。不会把原版安装器或 native agent 放进发布包。正式下载包由 GitHub Release workflow 在 Windows runner 上生成，不能在 Linux 上伪造 Windows `.exe`。
 
 发布审计还可以生成本地 CycloneDX SBOM：
 
@@ -123,7 +123,7 @@ npm run build:linux
 npm run check:linux-bundle
 npm run build:deb
 npm run check:deb
-sudo apt install ./dist/interviewcoder-local-rebuild_0.1.0_amd64.deb
+sudo apt install ./dist/interviewcoder-local-rebuild_<version>_amd64.deb
 ```
 
 Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并提供 `/usr/bin/interviewcoder-local-rebuild` 和桌面入口。包检查器会解包并重新验证内部 manifest；当前包没有代码签名、自动更新或卸载后数据迁移逻辑。
@@ -248,7 +248,7 @@ npm test
 - Dashboard 实时转写渲染使用单独的 timeline 状态，累计 partial 更新同一行，final 替换临时行并限制界面条目数；partial 不写入会话历史，避免长会话重复保存累计文本。`tests/transcript-renderer.test.cjs` 覆盖替换、排序和上限。
 - `npm run smoke:streaming` 在有显示服务的环境中启动本地 fake ASR，验证真实 Electron partial 单行更新、final 替换和 final-only 历史；无显示服务时返回未验证，不伪造通过。
 
-`npm run smoke` 使用真实 Electron 运行桌面流程（需要显示服务；无显示器的 Linux 使用 `xvfb-run -a npm run smoke`）。`npm run smoke:streaming` 使用本地 fake ASR 专门验证流式 partial/final 生命周期。命令必须从仓库根目录执行；如果当前终端不在仓库目录，使用 `npm --prefix /path/to/coding-help run smoke`。文件选择器返回合成 WAV；麦克风由 Chromium 合成媒体设备提供，经过真实 AudioWorklet、Preload 和主进程验证。覆盖采集、暂停释放、恢复重连、停止、刷新、退出登录，以及摄像头/Overlay/非采集状态拒绝。不录制物理麦克风，不跳过权限处理。系统音频需要真实桌面回放和平台权限，OCR 需要 `tesseract` 及 `chi_sim`/`eng` 数据，自动化测试不会伪造这两类硬件/可执行文件。
+`npm run smoke` 使用真实 Electron 运行桌面流程（需要显示服务；无显示器的 Linux 使用 `xvfb-run -a npm run smoke`）。`npm run smoke:streaming` 使用本地 fake ASR 专门验证流式 partial/final 生命周期。命令必须从仓库根目录执行；如果当前终端不在仓库目录，使用 `npm --prefix /path/to/coding-help run smoke`。文件选择器返回合成 WAV；麦克风由 Chromium 合成媒体设备提供，经过真实 AudioWorklet、Preload 和主进程验证。覆盖采集、暂停释放、恢复重连、停止、刷新、退出登录，以及摄像头/Overlay/非采集状态拒绝。不录制物理麦克风，不跳过权限处理。Windows Release 会额外执行真实打包 Electron smoke；Linux 系统音频需要真实桌面回放和 PipeWire，开发环境的 OCR 需要 `tesseract` 及 `chi_sim`/`eng` 数据，Windows 发布包已自带 OCR runtime。
 
 准备本地模型和授权 WAV 后，可运行真实模型的桌面端验收。它会使用文件选择器注入 WAV，启动 supervisor 管理的本地 ASR，检查 `LOCAL ASR · loopback`、非 demo final、历史隐私字段，并确认 Electron 退出后 ASR 子进程清理：
 

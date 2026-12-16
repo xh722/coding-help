@@ -25,9 +25,22 @@ const { createModelSettingsStore, normalizeModelSettings, publicModelSettings } 
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
 const { buildReport: buildCapabilityReport } = require('../../../tools/local-capability-preflight.cjs');
+const { inspectEnvironment: inspectOcrEnvironment } = require('../../../tools/screen-ocr-preflight.cjs');
+const { runVerification: verifyOcr } = require('../../../tools/screen-ocr-verify.cjs');
 const { buildAsrDiagnostics } = require('../../../packages/core/asr-diagnostics.cjs');
 
 const DEFAULT_VERSION = '0.1.0';
+function bundledScreenOcrOptions(options = {}) {
+  const executable = options.screenOcrExecutable;
+  const tessdataDir = options.screenOcrTessdataDir;
+  if (executable || tessdataDir) return { ...(executable ? { executable } : {}), ...(tessdataDir ? { tessdataDir } : {}) };
+  if (process.platform !== 'win32' || !process.resourcesPath) return {};
+  const runtimeRoot = path.join(process.resourcesPath, 'tesseract');
+  const bundledExecutable = path.join(runtimeRoot, 'tesseract.exe');
+  const bundledTessdata = path.join(runtimeRoot, 'tessdata');
+  if (!fs.existsSync(bundledExecutable) || !fs.existsSync(bundledTessdata)) return {};
+  return { executable: bundledExecutable, tessdataDir: bundledTessdata };
+}
 function memoryStore() { let value = null; return { read: () => value, write: (next) => { value = structuredClone(next); }, clear: () => { value = null; } }; }
 function createDefaultAuthTransport({ clock }) {
   const refreshTokens = new Set();
@@ -232,11 +245,16 @@ function createAppDependencies(options = {}) {
   function rebuildModelProviders() { rebuildAssistant(); rebuildSuggestions(); rebuildCoding(); }
   let codingQueue = Promise.resolve();
   const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
-  const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({ deep: request.deep === true }));
+  const ocrOptions = bundledScreenOcrOptions(options);
+  const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({
+    deep: request.deep === true,
+    ocrProbe: () => inspectOcrEnvironment(ocrOptions),
+    ocrVerify: () => verifyOcr({ recognizer: createScreenOcrProvider(ocrOptions).recognize }),
+  }));
   const electron = options.electron || null;
   const desktopCapturer = options.desktopCapturer || electron?.desktopCapturer;
   const systemAudio = options.systemAudio || createSystemAudioCapabilityProvider({ platform: process.platform, desktopCapturer });
-  const screenOcr = options.screenOcr || createScreenOcrProvider();
+  const screenOcr = options.screenOcr || createScreenOcrProvider(bundledScreenOcrOptions(options));
   const screen = options.screen || electron?.screen;
   const windows = { dashboard: null, overlay: null };
   const dashboardUrl = pathToFileURL(path.join(__dirname, '../renderer/index.html')).href;
