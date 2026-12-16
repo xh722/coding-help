@@ -1,6 +1,6 @@
 {
   "name": "interviewcoder-local-rebuild",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "main": "apps/desktop/main/index.cjs",
   "scripts": {
@@ -9,6 +9,7 @@
     "start": "electron .",
     "start:asr": "node tools/start-asr-desktop.cjs",
     "smoke": "node tools/electron-smoke.cjs",
+    "smoke:windows": "node tools/electron-windows-smoke.cjs",
     "smoke:streaming": "node tools/electron-streaming-smoke.cjs",
     "smoke:asr": "node tools/electron-asr-smoke.cjs",
     "build:linux": "node tools/build-linux-bundle.cjs",

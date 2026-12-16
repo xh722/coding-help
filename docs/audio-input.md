@@ -1,6 +1,6 @@
 # 本地麦克风 / 系统音频 / PCM / WAV 输入
 
-标准麦克风、系统回放、音频文件和 PCM 数据已接入桌面会话；默认转写器是演示实现，**不会识别语音**。如配置用户自己运行的 loopback ASR 服务，应用会在会话进行时按有界窗口发送 PCM WAV，显示 partial，并在停止时输出合并后的 final。Dashboard 会用同一行更新累计 partial，final 到达时替换临时行；partial 不写入会话历史，避免长会话重复保存累计文本。系统音频的真实平台权限、回放样本和 Windows 原版 agent 对照仍需在授权硬件/虚拟机验收。
+标准麦克风、系统回放、音频文件和 PCM 数据已接入桌面会话；默认转写器是演示实现，**不会识别语音**。如配置 loopback ASR 服务或 Dashboard 中的远程模型 API，应用会在会话进行时按有界窗口发送 PCM WAV，显示 partial，并在停止时输出合并后的 final。Dashboard 会用同一行更新累计 partial，final 到达时替换临时行；partial 不写入会话历史，避免长会话重复保存累计文本。系统音频的真实平台权限、回放样本和 Windows 原版 agent 对照仍需在授权硬件/虚拟机验收。
 
 ## 可选本地 ASR
 
@@ -18,9 +18,23 @@ CODING_HELP_TRANSCRIPTION_URL=http://127.0.0.1:43123/transcribe npm start
 
 实时转写默认使用 5 秒音频窗口和 500ms 前向重叠，窗口严格串行提交，避免同时占用多个本地模型推理任务。每个成功窗口会产生累计 partial；停止时等待已排队窗口并输出一次 final。partial 只广播给 Dashboard/Overlay，不进入会话历史；final、suggestion 和生命周期事件才会持久化。重叠文本按英文字符或中文字符前后缀去重。最多保留 3 个待处理窗口；模型持续慢于输入时会取消请求并返回固定 `TRANSCRIPTION_BACKPRESSURE`，不会无限堆积 PCM。
 
-返回文本会去除首尾空格并限制单次及整场累计长度；空响应、非 JSON、HTTP 错误、网络错误和超时都会产生固定错误提示。请求不会跟随重定向，响应体有 256 KiB 上限；原始响应、服务地址中的凭据和音频内容不会写入历史。暂停期间不接收新 PCM，已完成窗口的最新结果在恢复后显示；停止会取消不再需要的请求，旧会话的迟到响应不会写入新会话。状态栏会显示 `LOCAL ASR · loopback`；未配置或配置无效时显示 `DEMO · no speech recognition`。
+返回文本会去除首尾空格并限制单次及整场累计长度；空响应、非 JSON、HTTP 错误、网络错误和超时都会产生固定错误提示。请求不会跟随重定向，响应体有 256 KiB 上限；原始响应、服务地址中的凭据和音频内容不会写入历史。暂停期间不接收新 PCM，已完成窗口的最新结果在恢复后显示；停止会取消不再需要的请求，旧会话的迟到响应不会写入新会话。状态栏会显示 `LOCAL ASR · loopback` 或 `REMOTE ASR · model API`；未配置或配置无效时显示 `DEMO · no speech recognition`。
 
 该适配器只定义本地服务协议，不代表仓库已包含 Whisper/Vosk 等识别模型。模型服务的安装、模型文件、语言设置和准确率由用户自行负责。
+
+## 远程模型 API 转写
+
+如果不想安装 Python、Whisper 或本地模型，首次启动后在 Dashboard 的 **MODEL API / Connect your model** 中填写 endpoint、API key 和模型名即可。应用优先使用显式配置的 `CODING_HELP_TRANSCRIPTION_URL` loopback 服务；没有该环境变量时，保存的模型 API 会启用远程转写。
+
+远程 provider 支持 OpenAI-compatible 音频转写接口：
+
+- `https://api.example/v1/chat/completions` 自动推导为 `https://api.example/v1/audio/transcriptions`。
+- `https://api.example/v1` 自动推导为 `https://api.example/v1/audio/transcriptions`。
+- 已经是 `/audio/transcriptions` 或其他自定义路径时保持原路径。
+- 请求使用 `multipart/form-data`，字段为 `file`、`model`（如果填写）和 `response_format=json`，API key 使用 Bearer header。
+- 仍使用 5 秒窗口、500ms 重叠、最多 3 个排队窗口、30 秒请求超时和有界响应；错误只显示固定错误码，不显示远程响应正文。
+
+启用后，麦克风或系统音频会离开本机并发送到填写的 endpoint；WAV 分段、API key、设备路径和完整响应不会写入会话历史。具体服务商是否支持音频模型、字段名和模型名，需要使用对方文档进行一次真实接口验收。
 
 仓库提供一个协议 fixture 方便验收链路：
 

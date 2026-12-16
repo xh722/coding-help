@@ -51,7 +51,7 @@ export CODING_HELP_ASSISTANT_MODEL=your-model-name
 
 ## 隐私边界
 
-- 音频采集和本地 ASR 仍在桌面端完成。
+- 面试教练 provider 只接收文本；如果用户另外启用远程转写，原始音频会由独立的远程转写 provider 发送到其配置 endpoint。
 - 配置远程 provider 后，只发送 transcript 和结构化题型上下文。
 - 原始音频、设备标识、截图和 API key 不放入请求体。
 - Dashboard 会明确显示 transcript 将发送到配置的模型 API。

@@ -12,6 +12,7 @@ const { createCaptureProvider } = require('../../../packages/providers/capture.c
 const { createAudioCaptureProvider, readWavFile, validateWavCapture } = require('../../../packages/providers/audio.cjs');
 const { createMicrophoneProvider } = require('../../../packages/providers/microphone.cjs');
 const { createLocalHttpTranscriptionProvider } = require('../../../packages/providers/transcription-http.cjs');
+const { createRemoteHttpTranscriptionProvider } = require('../../../packages/providers/remote-transcription-http.cjs');
 const { createAsrSupervisor, parseAsrCommand, prepareAsrCommand } = require('../../../packages/providers/asr-supervisor.cjs');
 const { createSystemAudioCapabilityProvider, createSystemAudioProvider } = require('../../../packages/providers/system-audio.cjs');
 const { createScreenOcrProvider } = require('../../../packages/providers/screen-ocr.cjs');
@@ -159,17 +160,7 @@ function createAppDependencies(options = {}) {
       transcriptionConfigError = { code: 'TRANSCRIPTION_CONFIGURATION', message: 'The local transcription service configuration is invalid; demo transcription remains active.' };
     }
   }
-  let transcription = options.transcription;
-  if (!transcription) {
-    if (configuredEndpoint) {
-      try {
-        transcription = createLocalHttpTranscriptionProvider({ endpoint: configuredEndpoint, fetchImpl: options.transcriptionFetch || globalThis.fetch, clock: options.timer || globalThis });
-      } catch {
-        transcriptionConfigError = { code: 'TRANSCRIPTION_CONFIGURATION', message: 'The local transcription endpoint is invalid; demo transcription remains active.' };
-      }
-    }
-    transcription ||= createLocalTranscriptionProvider({ clock: options.timer || globalThis, mode: 'audio' });
-  }
+  let transcription = options.transcription || createLocalTranscriptionProvider({ clock: options.timer || globalThis, mode: 'audio' });
   let selectedAudio = { source: 'deterministic', label: 'Demo PCM (no microphone)' };
   function makeAudio() {
     if (options.audio) return options.audio;
@@ -242,9 +233,35 @@ function createAppDependencies(options = {}) {
     coding = codingRemote ? createCodingAssistantProvider({ remote: codingRemote }) : null;
   }
   rebuildCoding();
-  function rebuildModelProviders() { rebuildAssistant(); rebuildSuggestions(); rebuildCoding(); }
+  const explicitTranscription = options.transcription || null;
+  function rebuildTranscription() {
+    if (explicitTranscription) { transcription = explicitTranscription; transcriptionConfigError = null; return; }
+    transcriptionConfigError = null;
+    if (configuredEndpoint) {
+      try {
+        transcription = createLocalHttpTranscriptionProvider({ endpoint: configuredEndpoint, fetchImpl: options.transcriptionFetch || globalThis.fetch, clock: options.timer || globalThis });
+        return;
+      } catch {
+        transcriptionConfigError = { code: 'TRANSCRIPTION_CONFIGURATION', message: 'The local transcription endpoint is invalid; demo transcription remains active.' };
+      }
+    } else {
+      const settings = effectiveModelSettings();
+      if (settings.endpoint) {
+        try {
+          transcription = createRemoteHttpTranscriptionProvider({ endpoint: settings.endpoint, apiKey: settings.apiKey, model: settings.model, fetchImpl: options.transcriptionFetch || globalThis.fetch, clock: options.timer || globalThis });
+          return;
+        } catch {
+          transcriptionConfigError = { code: 'TRANSCRIPTION_CONFIGURATION', message: 'The model API cannot be used for remote transcription; demo transcription remains active.' };
+        }
+      }
+    }
+    transcription = createLocalTranscriptionProvider({ clock: options.timer || globalThis, mode: 'audio' });
+  }
+  rebuildTranscription();
+  function rebuildModelProviders() { rebuildAssistant(); rebuildSuggestions(); rebuildCoding(); rebuildTranscription(); }
   let codingQueue = Promise.resolve();
   const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
+  const transcriptionDiagnostics = () => ({ mode: transcription.getMode?.() || 'demo', endpointConfigured: Boolean(transcription.getEndpoint?.()), remote: transcription.getMode?.() === 'remote-http' });
   const ocrOptions = bundledScreenOcrOptions(options);
   const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({
     deep: request.deep === true,
@@ -534,6 +551,7 @@ function createAppDependencies(options = {}) {
     'auth.get-session': () => auth.getSession(),
     'settings.get-model': () => publicModelSettings(effectiveModelSettings()),
     'settings.save-model': (payload) => {
+      if (audioBusy()) return { ok: false, error: { code: 'MODEL_SETTINGS_BUSY', message: 'Stop the interview session before changing model settings.' } };
       try {
         const current = effectiveModelSettings();
         const next = normalizeModelSettings({
@@ -551,6 +569,7 @@ function createAppDependencies(options = {}) {
       }
     },
     'settings.clear-model': () => {
+      if (audioBusy()) return { ok: false, error: { code: 'MODEL_SETTINGS_BUSY', message: 'Stop the interview session before changing model settings.' } };
       try {
         modelSettingsStore?.clear?.();
         savedModelSettings = null;
@@ -597,9 +616,9 @@ function createAppDependencies(options = {}) {
     'capabilities.get': ({ deep }) => {
       try {
         const report = capabilityProbe({ deep: deep === true });
-        return { ok: true, report: { ...report, configuration: { ...(report?.configuration || {}), asr: getAsrDiagnostics(), interviewAssistant: assistantDiagnostics(), codingAssistant: codingAssistantDiagnostics() } } };
+        return { ok: true, report: { ...report, configuration: { ...(report?.configuration || {}), asr: getAsrDiagnostics(), transcription: transcriptionDiagnostics(), interviewAssistant: assistantDiagnostics(), codingAssistant: codingAssistantDiagnostics() } } };
       }
-      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {}, configuration: { asr: getAsrDiagnostics(), interviewAssistant: assistantDiagnostics(), codingAssistant: codingAssistantDiagnostics() } } }; }
+      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {}, configuration: { asr: getAsrDiagnostics(), transcription: transcriptionDiagnostics(), interviewAssistant: assistantDiagnostics(), codingAssistant: codingAssistantDiagnostics() } } }; }
     },
     'session.list': async () => { await persistenceQueue; const token = auth.getSession?.()?.accessToken; if (!token || typeof sessionApi.list !== 'function') return []; try { return await sessionApi.list(token); } catch { return []; } },
     'session.export': async () => {

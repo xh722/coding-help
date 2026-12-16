@@ -111,7 +111,7 @@ jobs:
         env:
           CODING_HELP_SMOKE_APP_ROOT: ${{ github.workspace }}\dist\interviewcoder-local-rebuild-windows-x64\resources\app
           CODING_HELP_SMOKE_ELECTRON: ${{ github.workspace }}\dist\interviewcoder-local-rebuild-windows-x64\electron.exe
-        run: npm run smoke
+        run: npm run smoke:windows
 
       - name: Create Windows release ZIP
         shell: pwsh

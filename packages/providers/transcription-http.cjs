@@ -291,6 +291,7 @@ module.exports = {
   MESSAGES,
   createLocalHttpTranscriptionProvider,
   createWav,
+  durationBytes,
   isLoopbackEndpoint,
   mergeTranscript,
   readBoundedJson,

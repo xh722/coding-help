@@ -31,6 +31,28 @@ test('configured loopback ASR is awaited at stop and replaces demo text', async 
   await deps.shutdown();
 });
 
+test('saved model API enables remote transcription without local Whisper setup', async () => {
+  const requests = []; const events = []; let stored = null;
+  const deps = createAppDependencies({
+    audio: fakeAudio(),
+    modelSettingsStore: { read: () => stored, write: (value) => { stored = structuredClone(value); }, clear: () => { stored = null; } },
+    transcriptionFetch: async (url, options) => { requests.push({ url, options }); return new Response(JSON.stringify({ text: 'remote answer' })); },
+    auth: { getSession: () => ({ accessToken: 'test' }) }, sessionApi: { create: async () => ({ id: 'saved' }), append: async (_t, _id, event) => events.push(event) },
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  const saved = await invoke(deps, 'settings.save-model', { endpoint: 'https://api.example/v1/chat/completions', apiKey: 'secret', model: 'whisper-1' });
+  assert.equal(saved.configured, true);
+  assert.equal((await invoke(deps, 'audio.get-status')).transcriptionMode, 'remote-http');
+  await invoke(deps, 'session.start', { title: 'Remote ASR' });
+  await invoke(deps, 'session.stop');
+  assert.equal(requests[0].url, 'https://api.example/v1/audio/transcriptions');
+  assert.equal(requests[0].options.headers.authorization, 'Bearer secret');
+  assert.equal(requests[0].options.body.get('model'), 'whisper-1');
+  assert.ok(events.some((event) => event.type === 'transcript.final' && event.text === 'remote answer' && event.demo === false));
+  assert.doesNotMatch(JSON.stringify(events), /secret/);
+  await deps.shutdown();
+});
+
 test('invalid configured endpoint fails closed and visibly uses demo mode', async () => {
   const events = []; const deps = createAppDependencies({ transcriptionEndpoint: 'https://example.com/transcribe', auth: { getSession: () => ({ accessToken: 'test' }) }, sessionApi: { create: async () => ({ id: 'saved' }), append: async (_t, _id, event) => events.push(event) } });
   deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };

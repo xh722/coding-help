@@ -17,10 +17,11 @@
 - [x] **3b. 主屏屏幕 OCR**：快捷键 `CommandOrControl+Shift+O` 和 Dashboard 按钮捕获主屏全屏 PNG，在内存中调用固定 Tesseract argv；Tesseract 与中英文语言包已通过本机合成图验证，真实屏幕捕获和 Electron smoke 仍待有显示服务的环境验收。
 - [x] **3c. 本地 ASR 稳定性验收工具**：`asr:stability` 使用合成静音重复检查 loopback 健康、请求延迟、状态计数、最终健康状态和退出清理；它不替代真实语音质量、物理设备或平台权限验收。
 - [x] **3d. OCR 合成图回归与结果生命周期**：`ocr:verify` 使用固定合成 PNG 运行真实 Tesseract，只输出字符数/耗时/匹配状态；主进程拒绝并发 OCR，失败后允许下一次重试。
-- [ ] **4. 具体本地 ASR 模型服务**：在用户授权并部署 Whisper/Vosk 等模型服务后，接入已完成的 loopback 协议并验证语言、延迟和错误恢复；`faster-whisper tiny/base` 已完成真实模型、loopback 和桌面 supervisor 验证，`start:asr` 已可一条命令配置桌面端，但识别质量仍需更多带逐字参考的样本验收。若要做到只填远程模型 API，还需另行增加受控远程转写配置和隐私提示。
+- [ ] **4. 具体本地 ASR 模型服务**：在用户授权并部署 Whisper/Vosk 等模型服务后，接入已完成的 loopback 协议并验证语言、延迟和错误恢复；`faster-whisper tiny/base` 已完成真实模型、loopback 和桌面 supervisor 验证，`start:asr` 已可一条命令配置桌面端，但识别质量仍需更多带逐字参考的样本验收。
 - [x] **4c. 本地 ASR runtime setup**：`asr:setup` 默认只检查当前 Python 环境；显式传入 `--install` 才创建 `.runtime/asr-venv` 并安装锁定的 `faster-whisper` 依赖，显式传入 `--allow-model-download` 才允许命名模型下载；成功后输出 loopback 启动命令，但不把模型或服务打进仓库。
 - [x] **4a. 实时分段 ASR 传输**：loopback provider 按 5 秒窗口、500ms 音频重叠串行请求，录音中输出累计 partial、停止时输出去重 final；待处理窗口、累计文本、超时和停止取消均有硬上限。实际模型部署和识别质量仍属于 4 的待办。
 - [x] **4b. 流式转写 UI 与历史边界**：partial 在 Dashboard 中更新单一实时行，final 到达时替换临时行；partial 不写入会话历史，避免累计文本造成长会话膨胀；`smoke:streaming` 提供有 fake ASR 的 Electron 回归入口。
+- [x] **4d. 远程模型 API 转写**：Dashboard 保存的模型 API 可自动推导 OpenAI-compatible `/audio/transcriptions` endpoint，使用有界 multipart WAV 分段、Bearer key、超时、排队上限、去重和固定错误；具体服务商的真实音频接口兼容性仍需逐家验收。
 - [ ] **5. 真实硬件验收**：在授权 Linux/Windows/macOS 设备验证权限、设备切换、拔插、暂停恢复和长时间运行。
 - [ ] **6. Windows 动态行为对照**：使用授权 Windows 虚拟机运行原版 preflight，记录 agent、采集和网络边界；当前环境跳过。
 - [x] **7. 离线更新适配器**：本地 manifest、GPG detached signature、归档哈希、tar 路径检查、原子 current/previous 切换和 rollback 已完成；原版更新服务器兼容仍待动态证据。
