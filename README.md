@@ -112,6 +112,17 @@ Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并�
 
 默认使用三秒演示 PCM；也可以点击 `Choose WAV file` 读取本地文件、`Use microphone` 选择麦克风，或 `Use system audio` 采集系统回放。选择和刷新设备不会录音；系统设备变化会自动刷新列表，已拔出的设备会回退到 Default microphone 并提示。点击 `Start` 后才申请麦克风或 display-capture 权限。`Pause` 释放音轨，`Resume` 重新采集；停止、刷新和退出登录均结束采集。默认转写是演示输出；配置本机 ASR loopback 服务后才会执行实际识别。Dashboard 的 `Local capabilities` 卡片可以刷新 OCR、音频、ASR 和离线更新诊断；partial 只在界面暂存，final 才进入历史。详细用法、权限排错、格式限制和隐私说明见 [音频输入指南](docs/audio-input.md)。
 
+面试教练会在每条 final transcript 后识别常见题型：自我介绍、动机题、行为题、项目题、技术题和开放题，并给出回答框架、回答重点和追问提醒。未识别的普通内容继续使用原有本地 fallback。若需要接入外部模型 API，可配置通用 HTTP provider：
+
+```bash
+export CODING_HELP_ASSISTANT_URL=https://your-model.example/v1/interview-assistant
+export CODING_HELP_ASSISTANT_API_KEY=your-api-key
+export CODING_HELP_ASSISTANT_MODEL=your-model-name
+npm start
+```
+
+配置后，音频仍只在本机采集和转写；面试教练只把 transcript、题型、回答框架和语言等文本上下文发送到指定 API。Dashboard 底部隐私提示会从 `local mode` 切换为 `transcript sent to configured model API`。请求体和响应格式见 [面试教练 API](docs/interview-assistant.md)。
+
 `Local capabilities` 下的 `Speech recognition setup` 会把 ASR 配置分成三部分：endpoint 是否为本机回环地址、`WHISPER_MODEL` 对应目录是否可用、服务命令是否已配置。面板只显示状态、服务可执行文件名和 `http://127.0.0.1:端口` 级别的地址，不显示模型路径、完整 argv、查询参数或响应内容。`Copy startup command` 复制的是通用示例，仍需按本机模型目录修改后再运行；复制按钮不可用时可直接展开命令文本手动复制。
 
 会话备份格式、隐私清理、导入冲突和恢复边界见 [本地会话备份](docs/session-backup.md)。
@@ -241,6 +252,7 @@ packages/providers/
   transcription.cjs     演示转写及 PCM 输入统计
   transcription-http.cjs 可选 loopback ASR WAV 适配器
   asr-supervisor.cjs  本地 ASR 子进程、健康检查、重试和退出清理
+  interview-assistant-http.cjs 通用 HTTP 面试教练适配器
   suggestions.cjs       本地建议 provider
   capture.cjs           显示器/截图接口和注入式实现
 
@@ -256,6 +268,7 @@ tools/
 
 docs/
   local-rebuild-usage.md                       快速使用说明
+  interview-assistant.md                       面试教练规则和模型 API 契约
   sbom.md                                      SBOM 生成与发布校验
   superpowers/specs/...-design.md              完整设计和安全边界
   superpowers/plans/2026-11-10-audio-capture-provider.md 音频实施计划
@@ -332,4 +345,4 @@ Windows 原版动态验证已按要求记为待办并跳过，不阻塞上述标
 
 ## 最终验证
 
-PCM/WAV 阶段证据见 [音频阶段验证报告](reports/audio-input-verification-2026-11-10.md)；麦克风实现、测试结果和未验证范围见 [麦克风阶段验证报告](reports/microphone-verification-2026-11-10.md)；屏幕 OCR 与系统音频实现见 [屏幕 OCR 与系统音频验证报告](reports/screen-ocr-system-audio-verification-2026-11-15.md)；OCR 合成图与生命周期见 [屏幕 OCR 真实验证报告](reports/screen-ocr-real-verification-2026-11-17.md)；本地能力诊断见 [本地能力诊断报告](reports/local-capability-preflight-verification-2026-11-17.md)；本地深度能力回归见 [本地深度能力回归报告](reports/local-capability-deep-verification-2026-11-18.md)；实时分段转写见 [实时分段 ASR 传输验证报告](reports/streaming-asr-transport-verification-2026-11-24.md)；可选 ASR 适配器见 [本地 ASR 验证报告](reports/local-asr-adapter-verification-2026-11-10.md)；ASR 生命周期见 [ASR supervisor 验证报告](reports/asr-supervisor-verification-2026-11-13.md)；离线更新见 [离线签名更新与回滚](docs/offline-updates.md)；离线更新真实回归见 [离线更新真实运行时回归](reports/offline-update-runtime-verification-2026-11-17.md)；会话备份见 [本地会话备份](docs/session-backup.md)；会话备份证据见 [备份验证报告](reports/session-backup-verification-2026-11-15.md)；SBOM 证据见 [SBOM 验证报告](reports/sbom-verification-2026-11-15.md)；bundle 验证见 [Linux bundle 报告](reports/linux-bundle-verification-2026-11-10.md)；系统音频探测见 [系统音频报告](reports/system-audio-capability-verification-2026-11-10.md)；物理设备检查见 [硬件验收报告](reports/physical-audio-hardware-verification-2026-11-10.md)；本次只读硬件预检见 [音频硬件预检报告](reports/audio-hardware-preflight-verification-2026-11-15.md)；真实语音模型见 [真实语音 ASR 验证报告](reports/asr-real-speech-verification-2026-11-15.md)；beam size 参数见 [ASR beam size 验证报告](reports/asr-beam-size-verification-2026-11-16.md)；多样本参数矩阵见 [ASR benchmark 验证报告](reports/asr-quality-benchmark-verification-2026-11-16.md)；稳定性与生命周期见 [ASR runtime stability 验证报告](reports/asr-runtime-stability-verification-2026-11-17.md)；Windows/更新边界见 [边界验证报告](reports/windows-update-boundary-verification-2026-11-10.md)；faster-whisper 服务见 [ASR 服务报告](reports/faster-whisper-server-verification-2026-11-10.md)；运行时预检见 [ASR runtime 预检报告](reports/asr-runtime-preflight-verification-2026-11-13.md)；运行时依赖和模型下载预检见 [ASR 安装验证报告](reports/asr-runtime-install-verification-2026-11-15.md)；doctor 诊断和基准见 [ASR doctor 验证报告](reports/asr-doctor-verification-2026-11-15.md)；服务启动、健康检查、静音转写和清理见 [ASR runtime smoke 验证报告](reports/asr-runtime-smoke-verification-2026-11-15.md)。当前全量门禁为 206 项 Node 测试、61 项 Python 测试、80 个 JavaScript 文件语法检查、Linux bundle 清单校验和 Debian 包解包校验；历史验证报告保留各自运行时的测试计数，真实 Electron smoke、物理系统音频和生产 GPG 密钥仅在相应运行环境中验收。提交作者邮箱为 `19856850715@163.com`。
+PCM/WAV 阶段证据见 [音频阶段验证报告](reports/audio-input-verification-2026-11-10.md)；麦克风实现、测试结果和未验证范围见 [麦克风阶段验证报告](reports/microphone-verification-2026-11-10.md)；屏幕 OCR 与系统音频实现见 [屏幕 OCR 与系统音频验证报告](reports/screen-ocr-system-audio-verification-2026-11-15.md)；OCR 合成图与生命周期见 [屏幕 OCR 真实验证报告](reports/screen-ocr-real-verification-2026-11-17.md)；本地能力诊断见 [本地能力诊断报告](reports/local-capability-preflight-verification-2026-11-17.md)；本地深度能力回归见 [本地深度能力回归报告](reports/local-capability-deep-verification-2026-11-18.md)；实时分段转写见 [实时分段 ASR 传输验证报告](reports/streaming-asr-transport-verification-2026-11-24.md)；可选 ASR 适配器见 [本地 ASR 验证报告](reports/local-asr-adapter-verification-2026-11-10.md)；ASR 生命周期见 [ASR supervisor 验证报告](reports/asr-supervisor-verification-2026-11-13.md)；面试教练见 [面试教练 API](docs/interview-assistant.md)；离线更新见 [离线签名更新与回滚](docs/offline-updates.md)；离线更新真实回归见 [离线更新真实运行时回归](reports/offline-update-runtime-verification-2026-11-17.md)；会话备份见 [本地会话备份](docs/session-backup.md)；会话备份证据见 [备份验证报告](reports/session-backup-verification-2026-11-15.md)；SBOM 证据见 [SBOM 验证报告](reports/sbom-verification-2026-11-15.md)；bundle 验证见 [Linux bundle 报告](reports/linux-bundle-verification-2026-11-10.md)；系统音频探测见 [系统音频报告](reports/system-audio-capability-verification-2026-11-10.md)；物理设备检查见 [硬件验收报告](reports/physical-audio-hardware-verification-2026-11-10.md)；本次只读硬件预检见 [音频硬件预检报告](reports/audio-hardware-preflight-verification-2026-11-15.md)；真实语音模型见 [真实语音 ASR 验证报告](reports/asr-real-speech-verification-2026-11-15.md)；beam size 参数见 [ASR beam size 验证报告](reports/asr-beam-size-verification-2026-11-16.md)；多样本参数矩阵见 [ASR benchmark 验证报告](reports/asr-quality-benchmark-verification-2026-11-16.md)；稳定性与生命周期见 [ASR runtime stability 验证报告](reports/asr-runtime-stability-verification-2026-11-17.md)；Windows/更新边界见 [边界验证报告](reports/windows-update-boundary-verification-2026-11-10.md)；faster-whisper 服务见 [ASR 服务报告](reports/faster-whisper-server-verification-2026-11-10.md)；运行时预检见 [ASR runtime 预检报告](reports/asr-runtime-preflight-verification-2026-11-13.md)；运行时依赖和模型下载预检见 [ASR 安装验证报告](reports/asr-runtime-install-verification-2026-11-15.md)；doctor 诊断和基准见 [ASR doctor 验证报告](reports/asr-doctor-verification-2026-11-15.md)；服务启动、健康检查、静音转写和清理见 [ASR runtime smoke 验证报告](reports/asr-runtime-smoke-verification-2026-11-15.md)。当前全量门禁为 215 项 Node 测试、61 项 Python 测试、84 个 JavaScript 文件语法检查、Linux bundle 清单校验和 Debian 包解包校验；历史验证报告保留各自运行时的测试计数，真实 Electron smoke、物理系统音频和生产 GPG 密钥仅在相应运行环境中验收。提交作者邮箱为 `19856850715@163.com`。

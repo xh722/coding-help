@@ -77,3 +77,12 @@ base stability: 5/5 transcriptions, failures 0, cleanup exit code 0
 ## 未验证边界
 
 当前环境已经验证了隔离 Python runtime、本地模型离线加载、真实授权 WAV 推理、loopback HTTP、桌面 supervisor 和重复生命周期；本报告不把这等同于识别质量通过。此前带逐字参考文本的质量结果仍记录在 `reports/asr-real-speech-verification-2026-11-15.md` 和 `reports/asr-quality-benchmark-verification-2026-11-16.md`，其中 tiny 模型 CER/WER 未达到项目验收目标。物理设备采集、Windows 动态对照和生产签名仍未被本地验证替代。
+
+## 2026-12-16 面试教练增量验收
+
+- Node：215/215 通过。
+- Python：61/61 通过。
+- JavaScript：84 个文件通过语法检查。
+- Electron smoke：基础桌面、流式转写、真实 base ASR 三条均通过。
+- 新增面试教练规则：自我介绍、动机题、行为题、项目题、技术题、开放题。
+- 新增通用 HTTP 模型适配器：只发送 final transcript 和结构化题型上下文，API 失败回退本地规则，不阻塞停止和退出清理。

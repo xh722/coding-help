@@ -87,6 +87,22 @@ test('main composes transcription events and enforces secure windows', async (t)
   assert.deepEqual(created[0].options.webPreferences, { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: require('node:path').join(require('node:path').dirname(__dirname), 'apps/desktop/preload/index.cjs') });
 });
 
+test('main waits for an async model suggestion before stopping the session', async (t) => {
+  const events = [];
+  const provider = { start(options) { this.emit = options.emit; }, pause() {}, resume() {}, stop() {} };
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const deps = createAppDependencies({
+    idFactory: () => 'session-async-coach', clock: () => 1, transcription: provider,
+    suggestions: { suggest: async (text) => ({ text: `model:${text}`, source: 'remote', category: 'technical' }) },
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  await deps.router.dispatch('session.start', { title: 'Async coach' }, { source: 'renderer', windowId: 1 });
+  t.after(() => deps.shutdown());
+  provider.emit({ type: 'transcript.final', text: 'answer', timestamp: 2 });
+  await deps.router.dispatch('session.stop', {}, { source: 'renderer', windowId: 1 });
+  assert.deepEqual(events.find((event) => event?.type === 'suggestion'), { type: 'suggestion', text: 'model:answer', source: 'remote', category: 'technical', timestamp: 2 });
+});
+
 test('main exposes sanitized local capability diagnostics', async () => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const calls = [];

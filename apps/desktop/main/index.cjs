@@ -18,6 +18,7 @@ const { createScreenOcrProvider } = require('../../../packages/providers/screen-
 const { installMediaPermissions } = require('./media-permissions.cjs');
 const { createLocalTranscriptionProvider } = require('../../../packages/providers/transcription.cjs');
 const { createSuggestionProvider } = require('../../../packages/providers/suggestions.cjs');
+const { createHttpInterviewAssistant } = require('../../../packages/providers/interview-assistant-http.cjs');
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
 const { buildReport: buildCapabilityReport } = require('../../../tools/local-capability-preflight.cjs');
@@ -175,7 +176,16 @@ function createAppDependencies(options = {}) {
     operationQueue = next.catch(() => {});
     return next;
   };
-  const suggestions = options.suggestions || createSuggestionProvider();
+  let assistant = options.assistant || null;
+  const assistantEndpoint = options.assistantEndpoint ?? process.env.CODING_HELP_ASSISTANT_URL;
+  if (!assistant && assistantEndpoint) {
+    try {
+      assistant = createHttpInterviewAssistant({ endpoint: assistantEndpoint, apiKey: options.assistantApiKey ?? process.env.CODING_HELP_ASSISTANT_API_KEY, model: options.assistantModel ?? process.env.CODING_HELP_ASSISTANT_MODEL, fetchImpl: options.assistantFetch || globalThis.fetch });
+    } catch { assistant = null; }
+  }
+  const suggestions = options.suggestions || createSuggestionProvider({ remote: assistant });
+  let suggestionQueue = Promise.resolve();
+  const assistantDiagnostics = () => ({ mode: assistant ? 'remote' : 'local', endpointConfigured: Boolean(assistantEndpoint), modelConfigured: Boolean(options.assistantModel ?? process.env.CODING_HELP_ASSISTANT_MODEL) });
   const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({ deep: request.deep === true }));
   const electron = options.electron || null;
   const desktopCapturer = options.desktopCapturer || electron?.desktopCapturer;
@@ -198,9 +208,18 @@ function createAppDependencies(options = {}) {
       if (window && !window.isDestroyed?.() && window.webContents?.send) window.webContents.send('local-rebuild:event', event);
     }
   }
+  function publishSuggestion(result, sourceEvent) {
+    if (!result?.text) return;
+    emit({ type: 'suggestion', ...result, timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.demo ? { demo: true } : {}) });
+  }
   const emit = (event) => {
     broadcast(event); persistEvent(event);
-    if (event?.type === 'transcript.final') emit({ type: 'suggestion', text: suggestions.suggest(event.text).text, timestamp: event.timestamp, ...(event.demo ? { demo: true } : {}) });
+    if (event?.type === 'transcript.final') {
+      const result = suggestions.suggest(event.text, { language: event.language, timestamp: event.timestamp });
+      if (result?.then) {
+        suggestionQueue = suggestionQueue.then(() => result).then((suggestion) => publishSuggestion(suggestion, event)).catch(() => {});
+      } else publishSuggestion(result, event);
+    }
   };
   const audioMessages = {
     PERMISSION_DENIED: 'Audio access was denied. Allow microphone access in system settings and try again.',
@@ -344,7 +363,7 @@ function createAppDependencies(options = {}) {
       await transcription.finishAudio?.(); transcription.stop();
       session.stop();
       emit({ type: 'session.stopped', source: 'local' }); emit({ type: 'capture.stopped', source: 'local' });
-      await persistenceQueue; return session.getSnapshot();
+      await suggestionQueue; await persistenceQueue; return session.getSnapshot();
     } finally { stoppingSession = false; }
   }
   const capture = options.capture || createCaptureProvider({
@@ -466,9 +485,9 @@ function createAppDependencies(options = {}) {
     'capabilities.get': ({ deep }) => {
       try {
         const report = capabilityProbe({ deep: deep === true });
-        return { ok: true, report: { ...report, configuration: { ...(report?.configuration || {}), asr: getAsrDiagnostics() } } };
+        return { ok: true, report: { ...report, configuration: { ...(report?.configuration || {}), asr: getAsrDiagnostics(), interviewAssistant: assistantDiagnostics() } } };
       }
-      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {}, configuration: { asr: getAsrDiagnostics() } } }; }
+      catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {}, configuration: { asr: getAsrDiagnostics(), interviewAssistant: assistantDiagnostics() } } }; }
     },
     'session.list': async () => { await persistenceQueue; const token = auth.getSession?.()?.accessToken; if (!token || typeof sessionApi.list !== 'function') return []; try { return await sessionApi.list(token); } catch { return []; } },
     'session.export': async () => {
@@ -523,7 +542,7 @@ function createAppDependencies(options = {}) {
   }
   let shutdownPromise;
   const shutdown = () => {
-    shutdownPromise ||= serialize(async () => { unregisterScreenOcrShortcut(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await persistenceQueue; await stopApi(); });
+    shutdownPromise ||= serialize(async () => { unregisterScreenOcrShortcut(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await persistenceQueue; await stopApi(); });
     return shutdownPromise;
   };
   return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, suggestions, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, ocrPrimaryDisplay, emit };
