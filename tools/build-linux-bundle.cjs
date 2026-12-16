@@ -5,11 +5,10 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { createSbom } = require('./generate-sbom.cjs');
+const { copyAppFiles } = require('./bundle-app-files.cjs');
 
 const repo = path.resolve(__dirname, '..');
 const defaultOutput = path.join(repo, 'dist', 'interviewcoder-local-rebuild-linux-x64');
-const appFiles = ['apps', 'packages', 'services'];
-
 function walk(root) {
   const files = [];
   function visit(current) {
@@ -40,8 +39,7 @@ function build(output = process.env.CODING_HELP_BUNDLE_DIR || defaultOutput) {
   if (!fs.existsSync(path.join(runtime, 'electron'))) throw new Error(`Electron runtime is missing at ${runtime}`);
   fs.cpSync(runtime, output, { recursive: true, dereference: false });
   const appRoot = path.join(output, 'resources', 'app');
-  fs.mkdirSync(appRoot, { recursive: true });
-  for (const directory of appFiles) fs.cpSync(path.join(repo, directory), path.join(appRoot, directory), { recursive: true });
+  copyAppFiles({ repo, appRoot });
   const packageJson = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
   fs.writeFileSync(path.join(appRoot, 'package.json'), JSON.stringify({ name: packageJson.name, version: packageJson.version, private: true, main: packageJson.main }, null, 2) + '\n');
   const launcher = `#!/bin/sh\nset -eu\nroot=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$root/electron" "$@" "$root/resources/app"\n`;

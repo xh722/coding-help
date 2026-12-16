@@ -5,10 +5,10 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { createSbom } = require('./generate-sbom.cjs');
+const { copyAppFiles } = require('./bundle-app-files.cjs');
 
 const repo = path.resolve(__dirname, '..');
 const defaultOutput = path.join(repo, 'dist', 'interviewcoder-local-rebuild-windows-x64');
-const appFiles = ['apps', 'packages', 'services'];
 const requiredOcrFiles = [
   path.join('tesseract.exe'),
   path.join('tessdata', 'chi_sim.traineddata'),
@@ -101,10 +101,7 @@ function build(output = process.env.CODING_HELP_BUNDLE_DIR || defaultOutput) {
   fs.cpSync(runtime, output, { recursive: true, dereference: false });
 
   const appRoot = path.join(output, 'resources', 'app');
-  fs.mkdirSync(appRoot, { recursive: true });
-  for (const directory of appFiles) {
-    fs.cpSync(path.join(repo, directory), path.join(appRoot, directory), { recursive: true, dereference: false });
-  }
+  copyAppFiles({ repo, appRoot });
 
   const tesseractSource = findTesseractRuntime();
   copyTesseractRuntime(tesseractSource, path.join(output, 'resources', 'tesseract'));

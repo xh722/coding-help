@@ -73,6 +73,6 @@
 - Modify: `package.json`
 - Modify: `package-lock.json`
 
-- [x] Bump the application version to `0.1.9` after explicitly injecting the Playwright Electron loader.
+- [x] Bump the application version to `0.1.10` after bundling the desktop runtime's required tool modules.
 - [x] Re-run release-facing checks and inspect the complete diff.
-- [ ] Commit the changes, push `main`, create tag `v0.1.9`, and push the tag.
+- [ ] Commit the changes, push `main`, create tag `v0.1.10`, and push the tag.

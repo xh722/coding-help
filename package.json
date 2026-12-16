@@ -1,6 +1,6 @@
 {
   "name": "interviewcoder-local-rebuild",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "private": true,
   "main": "apps/desktop/main/index.cjs",
   "scripts": {
