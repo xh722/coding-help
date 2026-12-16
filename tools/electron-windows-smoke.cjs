@@ -17,6 +17,11 @@ function isDashboard(window) {
   try { return new URL(url).pathname.toLowerCase().endsWith('/index.html'); } catch { return url.toLowerCase().endsWith('/index.html'); }
 }
 
+function buildSmokeArgs({ appRoot, userDataDir, loaderPath = require.resolve('playwright-core/lib/server/electron/loader') } = {}) {
+  if (!appRoot || !userDataDir || !loaderPath) throw new TypeError('appRoot, userDataDir and loaderPath are required');
+  return ['-r', loaderPath, appRoot, `--user-data-dir=${userDataDir}`, '--disable-gpu'];
+}
+
 async function readPageState(page) {
   if (!page) return {};
   async function text(selector) {
@@ -45,7 +50,7 @@ async function runSmoke({
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-windows-smoke-'));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const args = [repo, `--user-data-dir=${path.join(root, 'profile')}`, '--disable-gpu'];
+  const args = buildSmokeArgs({ appRoot: repo, userDataDir: path.join(root, 'profile') });
   const state = { phase: 'prepare launch', appRoot: repo, executablePath, args, pageErrors: [], consoleMessages: [], requestFailures: [], processOutput: { stdout: '', stderr: '' } };
   let desktop;
   try {
@@ -102,4 +107,4 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
 
-module.exports = { isDashboard, readPageState, runSmoke };
+module.exports = { buildSmokeArgs, isDashboard, readPageState, runSmoke };
