@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { formatDiagnostics } = require('../tools/windows-smoke-diagnostics.cjs');
-const { buildSmokeArgs, buildSmokeEnv, resolvePackagedElectron, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
+const { buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, resolvePackagedElectron, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
 
 test('packaged Electron smoke uses the override path so Playwright injects its loader', () => {
   const args = buildSmokeArgs({ appRoot: 'C:/bundle/resources/app', userDataDir: 'C:/profile' });
@@ -25,6 +25,15 @@ test('packaged Electron resolution refreshes the Electron module cache', () => {
   const resolved = resolvePackagedElectron('/bundle/electron');
   assert.equal(resolved, '/bundle/electron');
   assert.equal(process.env.ELECTRON_OVERRIDE_DIST_PATH, previous);
+});
+
+test('packaged Electron launch explicitly injects the Playwright loader', () => {
+  const options = buildSmokeLaunchOptions({ executablePath: '/bundle/electron.exe', appRoot: '/bundle/resources/app', userDataDir: '/profile' });
+  assert.equal(options.executablePath, '/bundle/electron.exe');
+  assert.deepEqual(options.args.slice(0, 2), ['-r', options.args[1]]);
+  assert.match(options.args[1], /playwright-core[\\/]lib[\\/]server[\\/]electron[\\/]loader\.js$/);
+  assert.deepEqual(options.args.slice(2), ['/bundle/resources/app', '--user-data-dir=/profile', '--disable-gpu']);
+  assert.equal(options.env.ELECTRON_OVERRIDE_DIST_PATH, '/bundle');
 });
 
 test('Windows smoke diagnostics expose the failing boundary without secrets', () => {

@@ -39,6 +39,19 @@ function setPackagedElectronOverride(executablePath) {
   };
 }
 
+function resolvePlaywrightElectronLoader() {
+  return path.join(path.dirname(require.resolve('playwright-core')), 'lib', 'server', 'electron', 'loader.js');
+}
+
+function buildSmokeLaunchOptions({ executablePath, appRoot, userDataDir } = {}) {
+  const args = buildSmokeArgs({ appRoot, userDataDir });
+  return {
+    executablePath,
+    args: ['-r', resolvePlaywrightElectronLoader(), ...args],
+    env: buildSmokeEnv({ executablePath }),
+  };
+}
+
 function resolvePackagedElectron(executablePath) {
   const restore = setPackagedElectronOverride(executablePath);
   try {
@@ -76,14 +89,13 @@ async function runSmoke({
 } = {}) {
   const repo = path.resolve(appRoot);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-windows-smoke-'));
-  const env = buildSmokeEnv({ executablePath });
-  const args = buildSmokeArgs({ appRoot: repo, userDataDir: path.join(root, 'profile') });
-  const state = { phase: 'prepare launch', appRoot: repo, executablePath, args, pageErrors: [], consoleMessages: [], requestFailures: [], processOutput: { stdout: '', stderr: '' } };
+  const launchOptions = buildSmokeLaunchOptions({ executablePath, appRoot: repo, userDataDir: path.join(root, 'profile') });
+  const state = { phase: 'prepare launch', appRoot: repo, executablePath, args: launchOptions.args, pageErrors: [], consoleMessages: [], requestFailures: [], processOutput: { stdout: '', stderr: '' } };
   let desktop;
   try {
     state.resolvedExecutable = resolvePackagedElectron(executablePath);
     state.phase = 'launch Electron';
-    desktop = await electronApi.launch({ args, env, timeout: launchTimeoutMs });
+    desktop = await electronApi.launch({ ...launchOptions, timeout: launchTimeoutMs });
     const child = typeof desktop.process === 'function' ? desktop.process() : null;
     child?.stdout?.on('data', (chunk) => appendOutput(state.processOutput, 'stdout', chunk));
     child?.stderr?.on('data', (chunk) => appendOutput(state.processOutput, 'stderr', chunk));
@@ -135,4 +147,4 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
 
-module.exports = { buildSmokeArgs, buildSmokeEnv, isDashboard, readPageState, resolvePackagedElectron, runSmoke, setPackagedElectronOverride };
+module.exports = { buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, isDashboard, readPageState, resolvePackagedElectron, runSmoke, setPackagedElectronOverride };
