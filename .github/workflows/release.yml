@@ -126,19 +126,16 @@ jobs:
           sha256sum interviewcoder-local-rebuild-linux-x64.deb interviewcoder-local-rebuild-windows-x64.zip > SHA256SUMS
 
       - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" \
-            --verify-tag \
-            --title "InterviewCoder Local Rebuild $GITHUB_REF_NAME" \
-            --generate-notes \
-            release-assets/interviewcoder-local-rebuild-linux-x64.deb \
-            release-assets/interviewcoder-local-rebuild-windows-x64.zip \
-            release-assets/SHA256SUMS \
-            release-assets/interviewcoder-local-rebuild-linux-x64.bundle-manifest.json \
-            release-assets/interviewcoder-local-rebuild-linux-x64.sbom.cdx.json \
-            release-assets/interviewcoder-local-rebuild-windows-x64.bundle-manifest.json \
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: InterviewCoder Local Rebuild ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            release-assets/interviewcoder-local-rebuild-linux-x64.deb
+            release-assets/interviewcoder-local-rebuild-windows-x64.zip
+            release-assets/SHA256SUMS
+            release-assets/interviewcoder-local-rebuild-linux-x64.bundle-manifest.json
+            release-assets/interviewcoder-local-rebuild-linux-x64.sbom.cdx.json
+            release-assets/interviewcoder-local-rebuild-windows-x64.bundle-manifest.json
             release-assets/interviewcoder-local-rebuild-windows-x64.sbom.cdx.json
