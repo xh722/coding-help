@@ -21,6 +21,7 @@ function formatDiagnostics(state = {}) {
   addValue(lines, 'phase', state.phase || 'unknown');
   addValue(lines, 'app-root', state.appRoot);
   addValue(lines, 'electron', state.executablePath);
+  addValue(lines, 'resolved-electron', state.resolvedExecutable);
   addValue(lines, 'args', state.args?.join(' '));
   addValue(lines, 'url', state.url);
   addValue(lines, 'auth', state.authBadge);

@@ -39,6 +39,17 @@ function setPackagedElectronOverride(executablePath) {
   };
 }
 
+function resolvePackagedElectron(executablePath) {
+  const restore = setPackagedElectronOverride(executablePath);
+  try {
+    const electronModule = require.resolve('electron/index.js');
+    delete require.cache[electronModule];
+    return require(electronModule);
+  } finally {
+    restore();
+  }
+}
+
 async function readPageState(page) {
   if (!page) return {};
   async function text(selector) {
@@ -70,13 +81,9 @@ async function runSmoke({
   const state = { phase: 'prepare launch', appRoot: repo, executablePath, args, pageErrors: [], consoleMessages: [], requestFailures: [], processOutput: { stdout: '', stderr: '' } };
   let desktop;
   try {
+    state.resolvedExecutable = resolvePackagedElectron(executablePath);
     state.phase = 'launch Electron';
-    const restoreElectronOverride = setPackagedElectronOverride(executablePath);
-    try {
-      desktop = await electronApi.launch({ args, env, timeout: launchTimeoutMs });
-    } finally {
-      restoreElectronOverride();
-    }
+    desktop = await electronApi.launch({ args, env, timeout: launchTimeoutMs });
     const child = typeof desktop.process === 'function' ? desktop.process() : null;
     child?.stdout?.on('data', (chunk) => appendOutput(state.processOutput, 'stdout', chunk));
     child?.stderr?.on('data', (chunk) => appendOutput(state.processOutput, 'stderr', chunk));
@@ -128,4 +135,4 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
 
-module.exports = { buildSmokeArgs, buildSmokeEnv, isDashboard, readPageState, runSmoke, setPackagedElectronOverride };
+module.exports = { buildSmokeArgs, buildSmokeEnv, isDashboard, readPageState, resolvePackagedElectron, runSmoke, setPackagedElectronOverride };

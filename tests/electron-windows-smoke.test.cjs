@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { formatDiagnostics } = require('../tools/windows-smoke-diagnostics.cjs');
-const { buildSmokeArgs, buildSmokeEnv, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
+const { buildSmokeArgs, buildSmokeEnv, resolvePackagedElectron, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
 
 test('packaged Electron smoke uses the override path so Playwright injects its loader', () => {
   const args = buildSmokeArgs({ appRoot: 'C:/bundle/resources/app', userDataDir: 'C:/profile' });
@@ -20,10 +20,18 @@ test('packaged Electron override is applied to the Playwright parent process and
   assert.equal(process.env.ELECTRON_OVERRIDE_DIST_PATH, previous);
 });
 
+test('packaged Electron resolution refreshes the Electron module cache', () => {
+  const previous = process.env.ELECTRON_OVERRIDE_DIST_PATH;
+  const resolved = resolvePackagedElectron('/bundle/electron');
+  assert.equal(resolved, '/bundle/electron');
+  assert.equal(process.env.ELECTRON_OVERRIDE_DIST_PATH, previous);
+});
+
 test('Windows smoke diagnostics expose the failing boundary without secrets', () => {
   const output = formatDiagnostics({
     phase: 'wait for OCR result',
     url: 'file:///C:/bundle/resources/app/index.html',
+    resolvedExecutable: 'C:/bundle/electron.exe',
     authBadge: 'Signed in: local-dev@example.com',
     ocrStatus: 'Screen OCR unavailable',
     pageErrors: ['Cannot read properties of null'],
@@ -33,6 +41,7 @@ test('Windows smoke diagnostics expose the failing boundary without secrets', ()
   });
 
   assert.match(output, /phase: wait for OCR result/);
+  assert.match(output, /resolved-electron: C:\/bundle\/electron\.exe/);
   assert.match(output, /url: file:\/\/\/C:\/bundle\/resources\/app\/index\.html/);
   assert.match(output, /auth: Signed in: local-dev@example\.com/);
   assert.match(output, /ocr: Screen OCR unavailable/);
