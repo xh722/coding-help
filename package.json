@@ -15,6 +15,8 @@
     "check:linux-bundle": "node tools/check-linux-bundle.cjs",
     "build:deb": "node tools/build-linux-deb.cjs",
     "check:deb": "node tools/check-linux-deb.cjs",
+    "build:windows": "node tools/build-windows-bundle.cjs",
+    "check:windows-bundle": "node tools/check-windows-bundle.cjs",
     "update:verify": "node tools/update-verify.cjs",
     "local:preflight": "node tools/local-capability-preflight.cjs",
     "sbom": "node tools/generate-sbom.cjs",

@@ -1,0 +1,144 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests and syntax checks
+        run: |
+          npm test
+          npm run check
+
+      - name: Build and verify Linux packages
+        env:
+          CODING_HELP_EXPECTED_REVISION: ${{ github.sha }}
+        run: |
+          npm run build:linux
+          npm run check:linux-bundle
+          npm run build:deb
+          npm run check:deb
+
+      - name: Stage Linux release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          mkdir -p dist/release
+          cp "dist/interviewcoder-local-rebuild_${version}_amd64.deb" dist/release/interviewcoder-local-rebuild-linux-x64.deb
+          cp dist/interviewcoder-local-rebuild-linux-x64/bundle-manifest.json dist/release/interviewcoder-local-rebuild-linux-x64.bundle-manifest.json
+          cp dist/interviewcoder-local-rebuild-linux-x64/sbom.cdx.json dist/release/interviewcoder-local-rebuild-linux-x64.sbom.cdx.json
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/release/*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run syntax and Windows bundle contract checks
+        run: |
+          npm run check
+          node --test tests/windows-bundle.test.cjs
+
+      - name: Build and verify Windows portable bundle
+        env:
+          CODING_HELP_EXPECTED_REVISION: ${{ github.sha }}
+        run: |
+          npm run build:windows
+          npm run check:windows-bundle
+
+      - name: Create Windows release ZIP
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $bundle = 'dist/interviewcoder-local-rebuild-windows-x64'
+          $release = 'dist/release'
+          New-Item -ItemType Directory -Force -Path $release | Out-Null
+          Compress-Archive -Path "$bundle\*" -DestinationPath "$release\interviewcoder-local-rebuild-windows-x64.zip" -CompressionLevel Optimal -Force
+          Copy-Item "$bundle\bundle-manifest.json" "$release\interviewcoder-local-rebuild-windows-x64.bundle-manifest.json"
+          Copy-Item "$bundle\sbom.cdx.json" "$release\interviewcoder-local-rebuild-windows-x64.sbom.cdx.json"
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/release/*
+          if-no-files-found: error
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [linux, windows]
+    steps:
+      - name: Download Linux assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-linux
+          path: release-assets
+
+      - name: Download Windows assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets
+
+      - name: Generate release checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum interviewcoder-local-rebuild-linux-x64.deb interviewcoder-local-rebuild-windows-x64.zip > SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            --verify-tag \
+            --title "InterviewCoder Local Rebuild $GITHUB_REF_NAME" \
+            --generate-notes \
+            release-assets/interviewcoder-local-rebuild-linux-x64.deb \
+            release-assets/interviewcoder-local-rebuild-windows-x64.zip \
+            release-assets/SHA256SUMS \
+            release-assets/interviewcoder-local-rebuild-linux-x64.bundle-manifest.json \
+            release-assets/interviewcoder-local-rebuild-linux-x64.sbom.cdx.json \
+            release-assets/interviewcoder-local-rebuild-windows-x64.bundle-manifest.json \
+            release-assets/interviewcoder-local-rebuild-windows-x64.sbom.cdx.json

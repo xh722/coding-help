@@ -8,7 +8,8 @@ const { defaultOutput: defaultBundleOutput } = require('./build-linux-bundle.cjs
 
 const repo = path.resolve(__dirname, '..');
 const packageName = 'interviewcoder-local-rebuild';
-const defaultOutput = path.join(repo, 'dist', `${packageName}_0.1.0_amd64.deb`);
+const packageVersion = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version;
+const defaultOutput = path.join(repo, 'dist', `${packageName}_${packageVersion}_amd64.deb`);
 
 function readAppPackage(bundle) {
   const file = path.join(bundle, 'resources', 'app', 'package.json');

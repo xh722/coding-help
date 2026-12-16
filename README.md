@@ -1,4 +1,11 @@
-# coding-help
+# InterviewCoder Local Rebuild
+
+[![CI](https://github.com/xh722/coding-help/actions/workflows/test.yml/badge.svg)](https://github.com/xh722/coding-help/actions/workflows/test.yml)
+[![Latest release](https://img.shields.io/github/v/release/xh722/coding-help?display_name=tag)](https://github.com/xh722/coding-help/releases/latest)
+
+一个可直接下载使用的桌面端面试辅助工具：本机完成屏幕 OCR、语音采集和会话 UI，模型答案通过你自己提供的模型 API 生成。
+
+[下载安装](#下载安装) · [快速开始](#快速开始) · [屏幕 Coding API](docs/coding-assistant.md) · [面试教练 API](docs/interview-assistant.md)
 
 这个仓库包含两部分内容：
 
@@ -30,12 +37,33 @@
 | 真实云端 AI/账户/订阅 | 未完成 | 原版服务端逻辑不在安装包中，无法从客户端完整恢复 |
 | 原版自动更新链 | 未完成 | 只保留静态逆向证据，未接入原版更新源 |
 | Linux x64 桌面 bundle / Debian 包 | 已完成，签名待做 | 可复现复制 Electron runtime + 本地应用，生成 SHA-256 manifest，并可生成 Debian x64 包；不包含原版安装器或 native 文件 |
+| Windows x64 portable ZIP | 已完成发布链路，签名待做 | GitHub Windows runner 生成真实 Windows Electron runtime，解压后通过 `run.cmd` 启动；不包含原版安装器或 native agent |
 | 离线签名更新与回滚 | 已完成本地链路，本机 GPG/TAR 已验证，生产密钥待配 | 本地 GPG detached signature、归档哈希、tar 路径检查、原子 `current/previous` 指针和失败清理；`npm run update:verify -- --json` 使用临时密钥验证签名、安装和回滚；不连接原版更新服务器 |
 | 本地会话备份导入/导出 | 已完成 | Dashboard 导出和导入版本化 JSON；递归清理认证凭据，冲突整批拒绝，不上传网络 |
 | SBOM 与发布清单 | 已完成本地生成，生产签名待配 | `npm run sbom` 生成 CycloneDX 1.5，Linux bundle 和 Debian checker 会验证 SBOM；代码签名仍需发布密钥 |
 | Windows 动态行为对照 | 待做 | 需要授权的 Windows 虚拟机和隔离网络环境 |
 
 因此，当前版本适合本地运行、理解架构和继续替换 provider，不能声称已经完全复刻原软件。
+
+## 下载安装
+
+每次推送 `v*` tag 后，GitHub Actions 会自动构建并发布对应版本。普通使用者不需要安装 Node.js、npm 或 Python，只需要下载对应平台的文件：
+
+| 平台 | 下载 | 使用方式 |
+|---|---|---|
+| Windows 10/11 x64 | [下载 Windows portable ZIP](https://github.com/xh722/coding-help/releases/latest/download/interviewcoder-local-rebuild-windows-x64.zip) | 解压后双击 `run.cmd` |
+| Debian/Ubuntu x64 | [下载 Linux `.deb`](https://github.com/xh722/coding-help/releases/latest/download/interviewcoder-local-rebuild-linux-x64.deb) | `sudo apt install ./interviewcoder-local-rebuild-linux-x64.deb` |
+| 所有平台 | [查看 GitHub Releases](https://github.com/xh722/coding-help/releases) | 可查看版本、校验和与 SBOM |
+
+首次启动后，只需在 `MODEL API / Connect your model` 中填写：
+
+1. 模型 API endpoint。
+2. API key。
+3. 模型名（如果 endpoint 要求）。
+
+保存后即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案。以 `/chat/completions` 结尾的 endpoint 会自动使用 OpenAI-compatible `messages` 请求；其他 endpoint 使用项目 JSON 契约。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
+
+Windows portable 包当前未做代码签名，首次运行时若 Windows SmartScreen 提示未知发布者，请确认下载来源为本项目 GitHub Releases 后再允许运行。macOS 暂无正式发布包。
 
 ## 证据等级
 
@@ -68,7 +96,17 @@ npm run check:linux-bundle
 ./dist/interviewcoder-local-rebuild-linux-x64/run.sh
 ```
 
-bundle 只包含当前仓库的 `apps/`、`packages/`、`services/` 和已安装 Electron runtime。`bundle-manifest.json` 记录每个文件的大小和 SHA-256；`check:linux-bundle` 会校验清单、启动器权限和原版安装器/native 文件排除。CI 传入 `CODING_HELP_EXPECTED_REVISION` 时还会校验 bundle 来源提交 SHA。当前没有签名、自动更新或 Windows/macOS 安装包。
+bundle 只包含当前仓库的 `apps/`、`packages/`、`services/` 和已安装 Electron runtime。`bundle-manifest.json` 记录每个文件的大小和 SHA-256；`check:linux-bundle` 会校验清单、启动器权限和原版安装器/native 文件排除。CI 传入 `CODING_HELP_EXPECTED_REVISION` 时还会校验 bundle 来源提交 SHA。发布包当前没有代码签名或自动更新；Windows portable 包通过 GitHub Release 提供，macOS 暂无正式包。
+
+在 Windows runner 上可以生成 portable bundle：
+
+```powershell
+npm ci
+npm run build:windows
+npm run check:windows-bundle
+```
+
+Windows bundle 使用当前平台 Electron runtime，解压后通过 `run.cmd` 启动；不会把原版安装器或 native agent 放进发布包。正式下载包由 GitHub Release workflow 在 Windows runner 上生成，不能在 Linux 上伪造 Windows `.exe`。
 
 发布审计还可以生成本地 CycloneDX SBOM：
 
