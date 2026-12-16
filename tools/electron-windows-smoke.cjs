@@ -29,6 +29,16 @@ function buildSmokeEnv({ executablePath, baseEnv = process.env } = {}) {
   return env;
 }
 
+function setPackagedElectronOverride(executablePath) {
+  if (!executablePath) throw new TypeError('executablePath is required');
+  const previous = process.env.ELECTRON_OVERRIDE_DIST_PATH;
+  process.env.ELECTRON_OVERRIDE_DIST_PATH = path.dirname(path.resolve(executablePath));
+  return () => {
+    if (previous === undefined) delete process.env.ELECTRON_OVERRIDE_DIST_PATH;
+    else process.env.ELECTRON_OVERRIDE_DIST_PATH = previous;
+  };
+}
+
 async function readPageState(page) {
   if (!page) return {};
   async function text(selector) {
@@ -61,7 +71,12 @@ async function runSmoke({
   let desktop;
   try {
     state.phase = 'launch Electron';
-    desktop = await electronApi.launch({ args, env, timeout: launchTimeoutMs });
+    const restoreElectronOverride = setPackagedElectronOverride(executablePath);
+    try {
+      desktop = await electronApi.launch({ args, env, timeout: launchTimeoutMs });
+    } finally {
+      restoreElectronOverride();
+    }
     const child = typeof desktop.process === 'function' ? desktop.process() : null;
     child?.stdout?.on('data', (chunk) => appendOutput(state.processOutput, 'stdout', chunk));
     child?.stderr?.on('data', (chunk) => appendOutput(state.processOutput, 'stderr', chunk));
@@ -113,4 +128,4 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
 
-module.exports = { buildSmokeArgs, buildSmokeEnv, isDashboard, readPageState, runSmoke };
+module.exports = { buildSmokeArgs, buildSmokeEnv, isDashboard, readPageState, runSmoke, setPackagedElectronOverride };

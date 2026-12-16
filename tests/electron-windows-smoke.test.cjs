@@ -3,12 +3,21 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { formatDiagnostics } = require('../tools/windows-smoke-diagnostics.cjs');
-const { buildSmokeArgs, buildSmokeEnv } = require('../tools/electron-windows-smoke.cjs');
+const { buildSmokeArgs, buildSmokeEnv, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
 
 test('packaged Electron smoke uses the override path so Playwright injects its loader', () => {
   const args = buildSmokeArgs({ appRoot: 'C:/bundle/resources/app', userDataDir: 'C:/profile' });
   assert.deepEqual(args, ['C:/bundle/resources/app', '--user-data-dir=C:/profile', '--disable-gpu']);
   assert.equal(buildSmokeEnv({ executablePath: '/bundle/electron.exe', baseEnv: { CI: '1' } }).ELECTRON_OVERRIDE_DIST_PATH, '/bundle');
+});
+
+test('packaged Electron override is applied to the Playwright parent process and restored', () => {
+  const previous = process.env.ELECTRON_OVERRIDE_DIST_PATH;
+  delete process.env.ELECTRON_OVERRIDE_DIST_PATH;
+  const restore = setPackagedElectronOverride('/bundle/electron.exe');
+  assert.equal(process.env.ELECTRON_OVERRIDE_DIST_PATH, '/bundle');
+  restore();
+  assert.equal(process.env.ELECTRON_OVERRIDE_DIST_PATH, previous);
 });
 
 test('Windows smoke diagnostics expose the failing boundary without secrets', () => {

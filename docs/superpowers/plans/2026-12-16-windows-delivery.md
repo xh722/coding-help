@@ -73,6 +73,6 @@
 - Modify: `package.json`
 - Modify: `package-lock.json`
 
-- [x] Bump the application version to `0.1.6` after the Windows smoke loader-path fix.
+- [x] Bump the application version to `0.1.7` after the Windows parent-process override fix.
 - [x] Re-run release-facing checks and inspect the complete diff.
-- [ ] Commit the changes, push `main`, create tag `v0.1.6`, and push the tag.
+- [ ] Commit the changes, push `main`, create tag `v0.1.7`, and push the tag.
