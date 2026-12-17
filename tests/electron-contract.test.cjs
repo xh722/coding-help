@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const preload = require('../apps/desktop/preload/index.cjs');
+const { createKnowledgeStore } = require('../packages/core/knowledge.cjs');
 
 function fakeBridge() {
   const exposed = {};
@@ -54,6 +55,32 @@ test('preload rejects duplicate event listener registration', () => {
   const listener = () => {};
   api.onEvent(listener);
   assert.throws(() => api.onEvent(listener), /already registered/);
+});
+
+test('main knowledge handlers import, search, toggle, and delete without exposing paths', async (t) => {
+  const sourceDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-knowledge-main-'));
+  const sourcePath = path.join(sourceDirectory, 'resume.md');
+  fs.writeFileSync(sourcePath, '# Experience\n\nBuilt an idempotent checkout workflow.');
+  const contexts = [];
+  const knowledgeStore = createKnowledgeStore(null, { clock: () => 1700000000000, idFactory: (() => { let value = 0; return () => `doc-${++value}`; })() });
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    electron: { dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [sourcePath] }) } },
+    knowledgeStore,
+    suggestions: { suggestStream: (_text, context) => { contexts.push(context); return { text: 'Use the project evidence.' }; } },
+  });
+  t.after(async () => { await deps.shutdown(); fs.rmSync(sourceDirectory, { recursive: true, force: true }); });
+  const context = { source: 'renderer', windowId: 1 };
+  const imported = await deps.router.dispatch('knowledge.import', {}, context);
+  assert.equal(imported.ok, true);
+  assert.equal(imported.documents[0].sourceName, 'resume.md');
+  assert.equal(JSON.stringify(imported).includes(sourceDirectory), false);
+  const searched = await deps.router.dispatch('knowledge.search', { query: 'idempotent checkout' }, context);
+  assert.match(searched.results[0].text, /idempotent checkout/);
+  await deps.router.dispatch('knowledge.set-enabled', { enabled: true }, context);
+  deps.emit({ type: 'transcript.final', text: 'Tell me about the checkout workflow.', timestamp: 2 });
+  assert.match(contexts[0].knowledgeContext, /idempotent checkout/);
+  const deleted = await deps.router.dispatch('knowledge.delete', { id: imported.documents[0].id }, context);
+  assert.deepEqual(deleted.documents, []);
 });
 
 test('IPC command allowlist is mirrored by preload validation', async () => {

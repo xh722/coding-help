@@ -34,7 +34,8 @@ export CODING_HELP_ASSISTANT_MODEL=your-model-name
   "category": "technical",
   "framework": ["澄清约束", "给出方案", "说明取舍", "验证边界"],
   "language": "en",
-  "model": "your-model-name"
+  "model": "your-model-name",
+  "knowledgeContext": "[project-notes.md]\n曾负责高并发服务的限流设计。"
 }
 ```
 
@@ -53,6 +54,8 @@ export CODING_HELP_ASSISTANT_MODEL=your-model-name
 
 - 面试教练 provider 只接收文本；如果用户另外启用远程转写，原始音频会由独立的远程转写 provider 发送到其配置 endpoint。
 - 配置远程 provider 后，只发送 transcript 和结构化题型上下文。
+- 本地知识库启用时，只附带当前转写命中的有界片段；没有命中或关闭开关时不发送 `knowledgeContext`。
+- 知识库导入文件的绝对路径、未选择文件、完整原文和 API key 不进入请求体。
 - 原始音频、设备标识、截图和 API key 不放入请求体。
 - Dashboard 会明确显示 transcript 将发送到配置的模型 API。
 - `transcript.partial` 不请求模型，只有 `transcript.final` 触发一次建议。

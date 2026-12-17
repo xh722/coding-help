@@ -9,6 +9,7 @@ test('allowlist contains every renderer command', () => {
     'auth.login', 'auth.logout', 'auth.get-session',
     'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
     'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
+    'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
     'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
     'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
@@ -39,6 +40,17 @@ test('capabilities.get accepts only the optional deep flag', () => {
   assert.equal(validateCommand('capabilities.get', { deep: true }).ok, true);
   assert.equal(validateCommand('capabilities.get', { deep: 'yes' }).ok, false);
   assert.equal(validateCommand('capabilities.get', { extra: true }).ok, false);
+});
+
+test('knowledge commands validate safe bounded payloads', () => {
+  assert.equal(validateCommand('knowledge.list', {}).ok, true);
+  assert.equal(validateCommand('knowledge.import', {}).ok, true);
+  assert.equal(validateCommand('knowledge.delete', { id: 'doc-1' }).ok, true);
+  assert.equal(validateCommand('knowledge.delete', {}).ok, false);
+  assert.equal(validateCommand('knowledge.search', { query: 'architecture' }).ok, true);
+  assert.equal(validateCommand('knowledge.search', { query: '' }).ok, false);
+  assert.equal(validateCommand('knowledge.set-enabled', { enabled: true }).ok, true);
+  assert.equal(validateCommand('knowledge.set-enabled', { enabled: 'yes' }).ok, false);
 });
 
 test('dispatch validates and passes a safe context to the handler', async () => {

@@ -23,6 +23,7 @@
 | 本地登录 | 已完成 | 仅接受演示账户，支持刷新、退出和过期 token |
 | 本地 API | 已完成 | loopback 绑定、登录、刷新、用户、会话历史、事件、结构化错误；会话/事件可持久化恢复 |
 | 模型接入向导 | 已完成 | Dashboard 支持自动识别或显式选择 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages；连接测试、脱敏错误、本地保存和流式回答均可用，测试不会写入配置 |
+| 本地知识库 | 已完成 | 可导入 Markdown/TXT/JSON 简历、面经和项目资料；本地切片检索、上下文开关、删除和持久化均可用，只向模型发送命中的有界片段 |
 | 会话状态机 | 已完成 | idle、active、paused、stopped；支持停止后再次开始，音频错误会停止并提示；生命周期事件写入历史记录 |
 | 转写 provider | 已完成（演示 + loopback + 远程模型 API） | 默认只显示 PCM 统计；配置 `CODING_HELP_TRANSCRIPTION_URL` 后使用本地 loopback ASR；OpenAI Chat 模型可推导 `/audio/transcriptions` 并按 5 秒窗口、500ms 重叠串行发送 multipart WAV；Anthropic Messages 和 OpenAI Responses 本轮不宣称远程音频能力；partial 只做临时 UI 更新，final 才写入历史 |
 | 平台中立音频 provider | 已完成 | 可在 Dashboard 选择本地 PCM WAV，完整帧分块、暂停/恢复、输入统计和错误清理 |
@@ -65,6 +66,8 @@
 3. 模型名。
 
 先点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入但不会保存配置。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。验证成功后再点击 `Save model API`，即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
+
+在 `LOCAL KNOWLEDGE / Reference documents` 卡片中导入自己的 Markdown、TXT 或 JSON 文件。应用只读取主动选择的文件，在本机按字符窗口切片并做关键词检索；打开 `Use matching context in model answers` 后，面试建议和屏幕 Coding 答案请求才会附带匹配片段。原始文件路径、未选择文件、截图、音频和 API key 不会进入模型请求，知识库文件只保存在本机用户数据目录。
 
 Windows portable 包当前未做代码签名，首次运行时若 Windows SmartScreen 提示未知发布者，请确认下载来源为本项目 GitHub Releases 后再允许运行。macOS 暂无正式发布包。
 

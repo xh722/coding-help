@@ -7,6 +7,7 @@ const SCHEMAS = Object.freeze({
   'settings.get-model': { required: [], fields: {} }, 'settings.test-model': { required: ['endpoint', 'model'], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string' } }, 'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string' } }, 'settings.clear-model': { required: [], fields: {} },
   'session.start': { required: ['title'], fields: { title: 'string', language: 'string', notes: 'string' } },
   'session.pause': { required: [], fields: {} }, 'session.resume': { required: [], fields: {} }, 'session.stop': { required: [], fields: {} }, 'session.get-current': { required: [], fields: {} }, 'session.list': { required: [], fields: {} }, 'session.delete': { required: ['id'], fields: { id: 'string' } }, 'session.export': { required: [], fields: {} }, 'session.import': { required: [], fields: {} },
+  'knowledge.list': { required: [], fields: {} }, 'knowledge.import': { required: [], fields: {} }, 'knowledge.delete': { required: ['id'], fields: { id: 'string' } }, 'knowledge.search': { required: ['query'], fields: { query: 'string', limit: 'number' } }, 'knowledge.get-settings': { required: [], fields: {} }, 'knowledge.set-enabled': { required: ['enabled'], fields: { enabled: 'boolean' } },
   'capture.get-displays': { required: [], fields: {} }, 'capture.take-screenshot': { required: [], fields: { displayId: 'string' } }, 'capture.ocr-screen': { required: [], fields: {} },
   'coding.cancel': { required: [], fields: {} },
   'audio.select-file': { required: [], fields: {} }, 'audio.use-demo': { required: [], fields: {} }, 'audio.get-status': { required: [], fields: {} },
@@ -30,6 +31,8 @@ function validateCommand(name, payload) {
     if (!valid) return { ok: false, error: `${key} must be a ${type}` };
   }
   for (const key of schema.required) if (!Object.prototype.hasOwnProperty.call(payload, key)) return { ok: false, error: `Missing required field: ${key}` };
+  if (name === 'knowledge.search' && !payload.query.trim()) return { ok: false, error: 'query must not be empty' };
+  if (name === 'knowledge.delete' && !payload.id.trim()) return { ok: false, error: 'id must not be empty' };
   return { ok: true, value: { ...payload } };
 }
 

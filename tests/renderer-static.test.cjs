@@ -65,6 +65,13 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(read('index.html'), /id="coding-answer-code"/);
   assert.match(read('index.html'), /id="coding-answer-stream"/);
   assert.match(read('index.html'), /id="coding-answer-cancel"/);
+  assert.match(read('index.html'), /id="knowledge-import"/);
+  assert.match(read('index.html'), /id="knowledge-enabled"/);
+  assert.match(read('index.html'), /id="knowledge-list"/);
+  assert.match(app, /knowledge\.list/);
+  assert.match(app, /knowledge\.import/);
+  assert.match(app, /knowledge\.delete/);
+  assert.match(app, /knowledge\.set-enabled/);
   assert.match(read('index.html'), /aria-keyshortcuts="Control\+Shift\+O"/);
   assert.match(app, /audio\.use-system/);
   assert.match(read('index.html'), /id="audio-system"/);

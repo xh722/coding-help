@@ -3,6 +3,7 @@
 const { createModelProvider } = require('./model-provider.cjs');
 
 const DEFAULT_TIMEOUT_MS = 15000;
+const MAX_KNOWLEDGE_CONTEXT_CHARS = 6000;
 
 function isChatCompletionsEndpoint(url) {
   return /(?:^|\/)chat\/completions\/?$/i.test(url.pathname);
@@ -28,6 +29,16 @@ function unwrapInterviewResponse(value) {
   return output;
 }
 
+function normalizeKnowledgeContext(value) {
+  return String(value || '').replace(/\u0000/g, '').trim().slice(0, MAX_KNOWLEDGE_CONTEXT_CHARS);
+}
+
+function buildInterviewPrompt(text, analysis, context = {}) {
+  const base = `Interview transcript:\n${String(text || '')}\n\nQuestion category: ${analysis?.category || 'generic'}\nAnswer framework: ${(analysis?.framework || []).join(' → ')}\nLanguage: ${context.language || 'unknown'}`;
+  const knowledgeContext = normalizeKnowledgeContext(context.knowledgeContext);
+  return knowledgeContext ? `${base}\n\nSelected local reference context (use only when relevant):\n${knowledgeContext}` : base;
+}
+
 function createHttpInterviewAssistant({ endpoint, apiKey, model, protocol = 'auto', fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   if (typeof endpoint !== 'string' || !endpoint.trim()) throw new TypeError('Assistant endpoint is required.');
   let url;
@@ -49,7 +60,7 @@ function createHttpInterviewAssistant({ endpoint, apiKey, model, protocol = 'aut
       if (modelProvider) {
         const result = await modelProvider.complete({
           system: 'You are an interview coach. Return a JSON object with text, framework, and followUps. Do not include markdown fences around the JSON.',
-          messages: [{ role: 'user', content: `Interview transcript:\n${String(text || '')}\n\nQuestion category: ${analysis?.category || 'generic'}\nAnswer framework: ${(analysis?.framework || []).join(' → ')}\nLanguage: ${context.language || 'unknown'}` }],
+          messages: [{ role: 'user', content: buildInterviewPrompt(text, analysis, context) }],
           maxTokens: 1024,
           temperature: 0.2,
         });
@@ -68,6 +79,7 @@ function createHttpInterviewAssistant({ endpoint, apiKey, model, protocol = 'aut
         } : {
           type: 'interview-assistant', transcript: String(text || ''), category: analysis?.category || 'generic',
           framework: analysis?.framework || [], language: context.language || null, model: model || undefined,
+          ...(normalizeKnowledgeContext(context.knowledgeContext) ? { knowledgeContext: normalizeKnowledgeContext(context.knowledgeContext) } : {}),
         };
         const response = await fetchImpl(url, {
           method: 'POST', redirect: 'error', signal: controller.signal,
@@ -85,7 +97,7 @@ function createHttpInterviewAssistant({ endpoint, apiKey, model, protocol = 'aut
       if (typeof modelProvider?.stream !== 'function') return assistant.suggest({ text, analysis, context });
       const result = await modelProvider.stream({
         system: 'You are an interview coach. Return a JSON object with text, framework, and followUps. Do not include markdown fences around the JSON.',
-        messages: [{ role: 'user', content: `Interview transcript:\n${String(text || '')}\n\nQuestion category: ${analysis?.category || 'generic'}\nAnswer framework: ${(analysis?.framework || []).join(' → ')}\nLanguage: ${context.language || 'unknown'}` }],
+        messages: [{ role: 'user', content: buildInterviewPrompt(text, analysis, context) }],
         maxTokens: 1024,
         temperature: 0.2,
         signal,

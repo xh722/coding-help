@@ -45,21 +45,21 @@ function normalizeRemoteResult(value, detection) {
 
 function createCodingAssistantProvider({ remote } = {}) {
   const provider = {
-    analyze({ text, language, source = 'screen-ocr' } = {}) {
+    analyze({ text, language, source = 'screen-ocr', knowledgeContext } = {}) {
       const problemText = normalizeProblemText(text);
       const detection = detectCodingProblem(problemText);
       if (typeof remote?.analyze !== 'function') return localResult(problemText, detection, 'unconfigured');
       if (!problemText) return localResult(problemText, detection, 'local');
-      return Promise.resolve(remote.analyze({ text: problemText, language, source, detection }))
+      return Promise.resolve(remote.analyze({ text: problemText, language, source, detection, knowledgeContext }))
         .then((result) => normalizeRemoteResult(result, detection))
         .catch(() => ({ ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable', detection }));
     },
-    analyzeStream({ text, language, source = 'screen-ocr', onDelta, signal } = {}) {
+    analyzeStream({ text, language, source = 'screen-ocr', knowledgeContext, onDelta, signal } = {}) {
       const problemText = normalizeProblemText(text);
       const detection = detectCodingProblem(problemText);
-      if (typeof remote?.analyzeStream !== 'function') return provider.analyze({ text: problemText, language, source });
+      if (typeof remote?.analyzeStream !== 'function') return provider.analyze({ text: problemText, language, source, knowledgeContext });
       if (!problemText) return localResult(problemText, detection, 'local');
-      return Promise.resolve(remote.analyzeStream({ text: problemText, language, source, detection, onDelta, signal }))
+      return Promise.resolve(remote.analyzeStream({ text: problemText, language, source, detection, knowledgeContext, onDelta, signal }))
         .then((result) => normalizeRemoteResult(result, detection))
         .catch(() => ({ ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable', detection }));
     },

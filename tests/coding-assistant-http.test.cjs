@@ -42,6 +42,23 @@ test('coding assistant sends OCR text and normalizes structured answers', async 
   assert.equal(result.code, 'function twoSum(nums, target) {}');
 });
 
+test('coding assistant includes only bounded selected knowledge context', async () => {
+  let request;
+  const assistant = createHttpCodingAssistant({
+    endpoint: 'https://assistant.example.test/v1/coding',
+    fetchImpl: async (_url, options) => {
+      request = JSON.parse(options.body);
+      return new Response(JSON.stringify({ output: { summary: 'Use a map.', code: 'solve();' } }), { status: 200 });
+    },
+  });
+  await assistant.analyze({
+    text: 'Given an array, return the duplicate.',
+    knowledgeContext: '[project-notes.md]\nUse a map for idempotency.',
+  });
+  assert.equal(request.knowledgeContext, '[project-notes.md]\nUse a map for idempotency.');
+  assert.doesNotMatch(JSON.stringify(request), /sourcePath|apiKey|screenshot|audio/i);
+});
+
 test('coding assistant accepts JSON content returned by a chat response', async () => {
   const assistant = createHttpCodingAssistant({
     endpoint: 'https://assistant.example.test/v1/coding',
@@ -56,10 +73,11 @@ test('coding assistant auto-detects an OpenAI-compatible chat completions endpoi
     endpoint: 'https://api.example.test/v1/chat/completions', apiKey: 'secret-key', model: 'coding-model',
     fetchImpl: async (_url, options) => { request = JSON.parse(options.body); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: 'Use a set.', code: 'return solve();' }) } }] }), { status: 200 }); },
   });
-  const result = await assistant.analyze({ text: 'Given an array, return the duplicate.', language: 'javascript' });
+  const result = await assistant.analyze({ text: 'Given an array, return the duplicate.', language: 'javascript', knowledgeContext: 'resume.md\nUsed a hash map.' });
   assert.equal(request.model, 'coding-model');
   assert.equal(Array.isArray(request.messages), true);
   assert.match(request.messages.at(-1).content, /Given an array/);
+  assert.match(request.messages.at(-1).content, /Used a hash map/);
   assert.equal('type' in request, false);
   assert.equal(result.summary, 'Use a set.');
 });

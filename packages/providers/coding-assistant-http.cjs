@@ -3,6 +3,7 @@
 const { createModelProvider } = require('./model-provider.cjs');
 
 const DEFAULT_TIMEOUT_MS = 20000;
+const MAX_KNOWLEDGE_CONTEXT_CHARS = 6000;
 
 function isChatCompletionsEndpoint(url) {
   return /(?:^|\/)chat\/completions\/?$/i.test(url.pathname);
@@ -28,6 +29,15 @@ function unwrapCodingResponse(value) {
   return output;
 }
 
+function normalizeKnowledgeContext(value) {
+  return String(value || '').replace(/\u0000/g, '').trim().slice(0, MAX_KNOWLEDGE_CONTEXT_CHARS);
+}
+
+function buildCodingPrompt(problemText, knowledgeContext) {
+  const context = normalizeKnowledgeContext(knowledgeContext);
+  return context ? `${problemText}\n\nSelected local reference context (use only when relevant):\n${context}` : problemText;
+}
+
 function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto', fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   if (typeof endpoint !== 'string' || !endpoint.trim()) throw new TypeError('Coding assistant endpoint is required.');
   let url;
@@ -45,13 +55,14 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
   }
 
   const assistant = {
-    async analyze({ text, language, detection } = {}) {
+    async analyze({ text, language, detection, knowledgeContext } = {}) {
       const problemText = String(text || '').trim();
       if (!problemText) throw new TypeError('Coding problem text is required.');
+      const prompt = buildCodingPrompt(problemText, knowledgeContext);
       if (modelProvider) {
         const result = await modelProvider.complete({
           system: 'You are a coding interview assistant. Return a JSON object with title, summary, approach, code, language, complexity, edgeCases, and followUps. Do not include markdown fences around the JSON.',
-          messages: [{ role: 'user', content: problemText }],
+          messages: [{ role: 'user', content: prompt }],
           maxTokens: 2048,
           temperature: 0.2,
         });
@@ -70,6 +81,7 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
         } : {
           type: 'coding-assistant', source: 'screen-ocr', problemText,
           language: language || null, signals: detection?.signals || [], model: model || undefined,
+          ...(normalizeKnowledgeContext(knowledgeContext) ? { knowledgeContext: normalizeKnowledgeContext(knowledgeContext) } : {}),
         };
         const response = await fetchImpl(url, {
           method: 'POST', redirect: 'error', signal: controller.signal,
@@ -82,13 +94,13 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
         clearTimeout(timer);
       }
     },
-    async analyzeStream({ text, language, detection, onDelta, signal } = {}) {
+    async analyzeStream({ text, language, detection, knowledgeContext, onDelta, signal } = {}) {
       const problemText = String(text || '').trim();
       if (!problemText) throw new TypeError('Coding problem text is required.');
-      if (typeof modelProvider?.stream !== 'function') return assistant.analyze({ text: problemText, language, detection });
+      if (typeof modelProvider?.stream !== 'function') return assistant.analyze({ text: problemText, language, detection, knowledgeContext });
       const result = await modelProvider.stream({
         system: 'You are a coding interview assistant. Return a JSON object with title, summary, approach, code, language, complexity, edgeCases, and followUps. Do not include markdown fences around the JSON.',
-        messages: [{ role: 'user', content: problemText }],
+        messages: [{ role: 'user', content: buildCodingPrompt(problemText, knowledgeContext) }],
         maxTokens: 2048,
         temperature: 0.2,
         signal,

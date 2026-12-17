@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
 const { createAuthService } = require('../../../packages/core/auth.cjs');
 const { createJsonStore } = require('../../../packages/core/storage.cjs');
+const { createKnowledgeStore, MAX_DOCUMENT_CHARS } = require('../../../packages/core/knowledge.cjs');
 const { createSessionMachine } = require('../../../packages/core/session.cjs');
 const { createIpcRouter } = require('../../../packages/core/ipc.cjs');
 const { createCaptureProvider } = require('../../../packages/providers/capture.cjs');
@@ -95,6 +96,11 @@ function createLocalSessionApiTransport({ ensureStarted }) {
 function createAppDependencies(options = {}) {
   const clock = options.clock || (() => Date.now());
   const store = options.store || (options.storePath ? createJsonStore(options.storePath) : memoryStore());
+  const knowledge = options.knowledgeStore || createKnowledgeStore(options.knowledgePath || null, {
+    clock,
+    fs: options.knowledgeFs || fs,
+    idFactory: options.knowledgeIdFactory || randomUUID,
+  });
   const localApi = options.localApi || createLocalApi({ host: '127.0.0.1', port: 0, clock, storagePath: options.sessionStorePath });
   let apiStarted = false;
   let apiStartPromise = null;
@@ -132,6 +138,35 @@ function createAppDependencies(options = {}) {
     persistenceQueue = persistenceQueue.then(() => sessionApi.append(token, id, copy)).catch(() => {
       broadcast({ type: 'session.persistence-error', message: 'Session history could not be saved.' });
     });
+  }
+  function knowledgeContext(text) {
+    try { return knowledge.buildContext(String(text || '')).text || ''; } catch { return ''; }
+  }
+  function knowledgeSnapshot() {
+    return { ok: true, documents: knowledge.listDocuments(), settings: knowledge.getSettings() };
+  }
+  async function importKnowledgeDocument() {
+    if (!electron?.dialog?.showOpenDialog) return { ok: false, error: { code: 'DIALOG_UNAVAILABLE', message: 'File selection requires the desktop app.' } };
+    let selection;
+    try {
+      selection = await electron.dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [{ name: 'Knowledge documents', extensions: ['md', 'markdown', 'txt', 'json'] }],
+      });
+    } catch { return { ok: false, error: { code: 'KNOWLEDGE_IMPORT_FAILED', message: 'Knowledge document could not be selected.' } }; }
+    if (selection?.canceled || !selection?.filePaths?.[0]) return { ...knowledgeSnapshot(), canceled: true };
+    const selectedPath = selection.filePaths[0];
+    try {
+      const stats = fs.statSync(selectedPath);
+      if (!stats.isFile() || stats.size > MAX_DOCUMENT_CHARS * 4) throw new Error('too large');
+      const text = fs.readFileSync(selectedPath, 'utf8');
+      knowledge.importDocument({ sourceName: path.basename(selectedPath), text });
+      return knowledgeSnapshot();
+    } catch (error) {
+      const code = /too large/i.test(error?.message || '') ? 'KNOWLEDGE_DOCUMENT_TOO_LARGE' : 'KNOWLEDGE_IMPORT_FAILED';
+      const message = code === 'KNOWLEDGE_DOCUMENT_TOO_LARGE' ? 'Knowledge document is too large.' : 'Knowledge document could not be imported.';
+      return { ok: false, error: { code, message } };
+    }
   }
   async function createPersistedSession(metadata) {
     const token = auth.getSession?.()?.accessToken;
@@ -310,12 +345,14 @@ function createAppDependencies(options = {}) {
       const controller = canStream ? new AbortController() : null;
       suggestionAbortController = controller;
       broadcast({ type: 'suggestion.started', timestamp: event.timestamp || clock() });
+      const selectedKnowledge = knowledgeContext(event.text);
+      const suggestionContext = { language: event.language, timestamp: event.timestamp, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) };
       const result = typeof suggestions.suggestStream === 'function'
-        ? suggestions.suggestStream(event.text, { language: event.language, timestamp: event.timestamp }, {
+        ? suggestions.suggestStream(event.text, suggestionContext, {
           signal: controller.signal,
           onDelta: (text) => broadcast({ type: 'suggestion.delta', text: String(text || ''), timestamp: clock() }),
         })
-        : suggestions.suggest(event.text, { language: event.language, timestamp: event.timestamp });
+        : suggestions.suggest(event.text, suggestionContext);
       if (result?.then) {
         const run = suggestionQueue.then(() => result).then((suggestion) => {
           if (!controller?.signal.aborted) publishSuggestion(suggestion, event);
@@ -548,16 +585,18 @@ function createAppDependencies(options = {}) {
       broadcast({ type: 'coding-answer.started', timestamp: startedAt });
       const controller = new AbortController();
       codingAbortController = controller;
+      const selectedKnowledge = knowledgeContext(text);
       try {
         const answer = typeof coding.analyzeStream === 'function'
           ? await coding.analyzeStream({
             text,
             language,
             source: 'screen-ocr',
+            ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}),
             signal: controller.signal,
             onDelta: (delta) => broadcast({ type: 'coding-answer.delta', text: String(delta || ''), timestamp: clock() }),
           })
-          : await coding.analyze({ text, language, source: 'screen-ocr' });
+          : await coding.analyze({ text, language, source: 'screen-ocr', ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) });
         const normalized = answer?.ok === false ? answer : { ok: true, ...answer };
         const result = { type: 'coding-answer.result', ...normalized, timestamp: clock() };
         broadcast(result);
@@ -646,6 +685,15 @@ function createAppDependencies(options = {}) {
       codingAbortController.abort();
       return { ok: true, cancelled: true };
     },
+    'knowledge.list': () => knowledgeSnapshot(),
+    'knowledge.import': () => importKnowledgeDocument(),
+    'knowledge.delete': ({ id }) => {
+      if (!knowledge.deleteDocument(id)) return { ok: false, error: { code: 'KNOWLEDGE_DOCUMENT_NOT_FOUND', message: 'Knowledge document was not found.' } };
+      return knowledgeSnapshot();
+    },
+    'knowledge.search': ({ query, limit }) => ({ ok: true, results: knowledge.search(query, { limit }) }),
+    'knowledge.get-settings': () => ({ ok: true, settings: knowledge.getSettings() }),
+    'knowledge.set-enabled': ({ enabled }) => ({ ok: true, settings: knowledge.setEnabled(enabled) }),
     'session.start': ({ title, language, notes }) => serialize(() => startSession({ title, language, notes })),
     'session.pause': () => serialize(() => {
       if (session.getSnapshot().state !== 'active') return session.getSnapshot();
@@ -733,7 +781,7 @@ function createAppDependencies(options = {}) {
     ipcMain?.handle?.('local-rebuild:invoke', (event, command, payload) => {
       const trusted = Object.values(windows).some((win) => win && win.webContents === event?.sender);
       if (!trusted || event.senderFrame !== event.sender.mainFrame) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
-      const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'coding.cancel' || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
+      const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'coding.cancel' || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
       if (dashboardOnlyCommand && (event.sender !== windows.dashboard?.webContents || event.sender.getURL() !== dashboardUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
       return router.dispatch(command, payload, { source: 'renderer', windowId: event.sender.id });
     });
@@ -743,13 +791,13 @@ function createAppDependencies(options = {}) {
     shutdownPromise ||= serialize(async () => { unregisterScreenOcrShortcut(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await codingQueue; await persistenceQueue; await stopApi(); });
     return shutdownPromise;
   };
-  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, ocrPrimaryDisplay, emit };
+  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, ocrPrimaryDisplay, emit };
 }
 
 function runElectronApp(electron) {
   const { app, ipcMain, screen, desktopCapturer } = electron;
   const userData = app.getPath('userData');
-  const deps = createAppDependencies({ electron, screen, desktopCapturer, localApi: electron.__localApi, storePath: path.join(userData, 'local-rebuild-auth.json'), sessionStorePath: path.join(userData, 'local-rebuild-sessions.json'), settingsPath: path.join(userData, 'local-rebuild-model-settings.json') });
+  const deps = createAppDependencies({ electron, screen, desktopCapturer, localApi: electron.__localApi, storePath: path.join(userData, 'local-rebuild-auth.json'), sessionStorePath: path.join(userData, 'local-rebuild-sessions.json'), settingsPath: path.join(userData, 'local-rebuild-model-settings.json'), knowledgePath: path.join(userData, 'local-rebuild-knowledge.json') });
   deps.registerIpc(ipcMain);
   app.whenReady().then(async () => { deps.registerMediaPermissions(); deps.registerScreenOcrShortcut(electron.globalShortcut); try { await deps.ensureApiStarted(); } catch { deps.setOfflineMode(); } deps.createWindows(); });
   let quitting = false;

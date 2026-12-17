@@ -16,7 +16,7 @@ test('HTTP interview assistant sends structured transcript context and accepts o
   const result = await assistant.suggest({
     text: '如何设计一个高并发服务？',
     analysis: { category: 'technical', framework: ['澄清约束', '给出方案'] },
-    context: { language: 'zh' },
+    context: { language: 'zh', knowledgeContext: '[project.md]\n曾负责高并发服务的限流设计。' },
   });
   assert.equal(request.url, 'https://assistant.example.test/v1/suggest');
   assert.equal(request.options.method, 'POST');
@@ -27,6 +27,7 @@ test('HTTP interview assistant sends structured transcript context and accepts o
   assert.deepEqual(request.body.framework, ['澄清约束', '给出方案']);
   assert.equal(request.body.language, 'zh');
   assert.equal(request.body.model, 'interview-model');
+  assert.equal(request.body.knowledgeContext, '[project.md]\n曾负责高并发服务的限流设计。');
   assert.equal(result.text, '先说结论，再说明取舍。');
 });
 
@@ -36,10 +37,11 @@ test('HTTP interview assistant auto-detects an OpenAI-compatible chat completion
     endpoint: 'https://api.example.test/v1/chat/completions', apiKey: 'secret-key', model: 'interview-model',
     fetchImpl: async (_url, options) => { request = JSON.parse(options.body); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: '先给结论，再说明取舍。' }) } }] }), { status: 200 }); },
   });
-  const result = await assistant.suggest({ text: '如何设计缓存？', analysis: { category: 'technical', framework: ['约束', '方案'] }, context: { language: 'zh' } });
+  const result = await assistant.suggest({ text: '如何设计缓存？', analysis: { category: 'technical', framework: ['约束', '方案'] }, context: { language: 'zh', knowledgeContext: 'project.md\n使用 Redis 做缓存。' } });
   assert.equal(request.model, 'interview-model');
   assert.equal(Array.isArray(request.messages), true);
   assert.match(request.messages.at(-1).content, /如何设计缓存/);
+  assert.match(request.messages.at(-1).content, /使用 Redis 做缓存/);
   assert.equal('type' in request, false);
   assert.equal(result.text, '先给结论，再说明取舍。');
 });

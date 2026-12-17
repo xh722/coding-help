@@ -24,9 +24,10 @@ test('coding provider gives a local configuration result when no remote model ex
 test('coding provider passes detection context and normalizes remote answer fields', async () => {
   let request;
   const provider = createCodingAssistantProvider({ remote: { analyze: async (value) => { request = value; return { summary: 'Use a monotonic stack.', approach: 'Scan from right to left.', code: 'return answer;', complexity: { time: 'O(n)', space: 'O(n)' } }; } } });
-  const result = await provider.analyze({ text: 'Given an array, return the next greater element. Input and output are defined. Constraints: n <= 100.', language: 'python' });
+  const result = await provider.analyze({ text: 'Given an array, return the next greater element. Input and output are defined. Constraints: n <= 100.', language: 'python', knowledgeContext: 'resume.md\nUsed a monotonic stack.' });
   assert.equal(request.source, 'screen-ocr');
   assert.equal(request.language, 'python');
+  assert.equal(request.knowledgeContext, 'resume.md\nUsed a monotonic stack.');
   assert.equal(request.detection.isCodingProblem, true);
   assert.deepEqual(result.approach, ['Scan from right to left.']);
   assert.equal(result.source, 'remote');

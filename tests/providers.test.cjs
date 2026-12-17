@@ -62,16 +62,19 @@ test('transcription emits partial then final and pause suppresses emissions unti
 
 test('suggestion provider forwards streaming deltas and normalizes the final suggestion', async () => {
   const deltas = [];
+  let context;
   const provider = createSuggestionProvider({ remote: {
     suggestStream: async (value) => {
+      context = value.context;
       value.onDelta('partial coaching');
       return { text: '最终建议', category: 'technical' };
     },
   } });
-  const result = await provider.suggestStream('如何设计缓存？', { language: 'zh' }, { onDelta: (text) => deltas.push(text) });
+  const result = await provider.suggestStream('如何设计缓存？', { language: 'zh', knowledgeContext: 'project.md\n使用 Redis 做缓存。' }, { onDelta: (text) => deltas.push(text) });
   assert.deepEqual(deltas, ['partial coaching']);
   assert.equal(result.text, '最终建议');
   assert.equal(result.source, 'remote');
+  assert.equal(context.knowledgeContext, 'project.md\n使用 Redis 做缓存。');
 });
 
 test('pause before first emission resumes with the partial then final sequence', () => {

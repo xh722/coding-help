@@ -4,6 +4,7 @@ const COMMANDS = Object.freeze([
   'auth.login', 'auth.logout', 'auth.get-session',
   'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
   'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
+  'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
   'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
   'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
@@ -27,6 +28,12 @@ const schemas = {
   'session.delete': { required: ['id'], fields: { id: 'string' } },
   'session.export': { required: [], fields: {} },
   'session.import': { required: [], fields: {} },
+  'knowledge.list': { required: [], fields: {} },
+  'knowledge.import': { required: [], fields: {} },
+  'knowledge.delete': { required: ['id'], fields: { id: 'string' } },
+  'knowledge.search': { required: ['query'], fields: { query: 'string', limit: 'number' } },
+  'knowledge.get-settings': { required: [], fields: {} },
+  'knowledge.set-enabled': { required: ['enabled'], fields: { enabled: 'boolean' } },
   'audio.select-file': { required: [], fields: {} },
   'audio.use-demo': { required: [], fields: {} },
   'audio.get-status': { required: [], fields: {} },
@@ -79,6 +86,8 @@ function validateCommand(name, payload) {
   for (const key of schema.required) {
     if (!Object.prototype.hasOwnProperty.call(payload, key)) return { ok: false, error: `Missing required field: ${key}` };
   }
+  if (name === 'knowledge.search' && !payload.query.trim()) return { ok: false, error: 'query must not be empty' };
+  if (name === 'knowledge.delete' && !payload.id.trim()) return { ok: false, error: 'id must not be empty' };
   return { ok: true, value: { ...payload } };
 }
 
