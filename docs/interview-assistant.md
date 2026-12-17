@@ -50,7 +50,7 @@ export CODING_HELP_ASSISTANT_MODEL=your-model-name
 }
 ```
 
-也兼容常见模型返回的 `suggestion`、`output_text` 或 `choices[0].message.content` 文本字段。API 超时、网络失败或返回空文本时自动回退到本地规则，不阻塞录音和会话停止。
+也兼容常见模型返回的 `suggestion`、`output_text` 或 `choices[0].message.content` 文本字段。API 超时、网络失败或返回空文本时自动回退到本地规则，并在 Dashboard/Overlay 标记“Model unavailable; local coaching used.”；主动点击 `Stop` 会显示“Coaching stopped.”，provider 硬失败会显示“Coaching suggestion unavailable.”，不阻塞录音和会话停止。
 
 ## 隐私边界
 

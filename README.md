@@ -69,9 +69,9 @@
 
 在 `LOCAL KNOWLEDGE / Reference documents` 卡片中导入自己的 Markdown、TXT 或 JSON 文件。应用只读取主动选择的文件，在本机按字符窗口切片并做关键词检索；打开 `Use matching context in model answers` 后，面试建议和屏幕 Coding 答案请求才会附带匹配片段。原始文件路径、未选择文件、截图、音频和 API key 不会进入模型请求，知识库文件只保存在本机用户数据目录。
 
-`Interview coach` 卡片还提供手动练习入口：直接粘贴一道面试题并点击 `Get coaching`，即可在不启动音频的情况下获得本地规则或模型 API 建议；生成过程可以随时停止。
+`Interview coach` 卡片还提供手动练习入口：直接粘贴一道面试题并点击 `Get coaching`，即可在不启动音频的情况下获得本地规则或模型 API 建议；生成过程可以随时停止，取消、provider 失败和远程模型回退都会显示明确状态，不会让界面停留在“生成中”。
 
-Windows portable 包当前未做代码签名，首次运行时若 Windows SmartScreen 提示未知发布者，请确认下载来源为本项目 GitHub Releases 后再允许运行。macOS 暂无正式发布包。
+Windows 安装器默认按当前用户安装到 `%LOCALAPPDATA%\Programs`，不要求管理员权限；portable 包当前未做代码签名，首次运行时若 Windows SmartScreen 提示未知发布者，请确认下载来源为本项目 GitHub Releases 后再允许运行。macOS 暂无正式发布包。
 
 ## 证据等级
 

@@ -14,7 +14,10 @@
   window.localRebuild.onEvent((event) => {
     if (!event) return;
     if (event.type === 'transcript.partial' || event.type === 'transcript.final') transcriptNode.textContent = event.text || 'Transcript received';
-    if (event.type === 'suggestion') suggestionNode.textContent = event.text || 'Suggestion received';
+    if (event.type === 'suggestion') suggestionNode.textContent = event.fallback ? 'Model unavailable; local coaching used.' : (event.text || 'Suggestion received');
+    if (event.type === 'suggestion.cancelled') suggestionNode.textContent = 'Coaching stopped.';
+    if (event.type === 'suggestion.failed') suggestionNode.textContent = event.message || 'Coaching suggestion unavailable.';
+    if (event.type === 'suggestion.fallback') suggestionNode.textContent = event.message || 'Model unavailable; local coaching used.';
     if (event.type === 'coding-answer.result') suggestionNode.textContent = event.summary || event.text || event.approach?.[0] || 'Coding answer received';
     if (event.type === 'coding-answer.failed') suggestionNode.textContent = 'Coding answer unavailable; OCR text remains in the dashboard.';
     if (event.type === 'capture.started' || event.type === 'session.resumed') setSessionState('Recording');

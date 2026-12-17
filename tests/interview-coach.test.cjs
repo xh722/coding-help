@@ -61,3 +61,13 @@ test('configured model adapters receive unclassified final transcript text too',
   assert.equal(received.text, 'I improved the deployment process.');
   assert.equal(received.analysis.category, 'generic');
 });
+
+test('streaming model failure is marked when the provider falls back locally', async () => {
+  const provider = createSuggestionProvider({
+    remote: { suggestStream: async () => { throw new Error('provider unavailable'); } },
+  });
+  const result = await provider.suggestStream('如何设计一个可扩展的缓存系统？');
+  assert.equal(result.source, 'local');
+  assert.equal(result.fallback, true);
+  assert.equal(result.fallbackCode, 'MODEL_UNAVAILABLE');
+});

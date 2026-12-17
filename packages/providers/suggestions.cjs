@@ -91,6 +91,10 @@ function normalizeRemoteSuggestion(result, fallback, analysis) {
   };
 }
 
+function localFallback(fallback) {
+  return { ...fallback, fallback: true, fallbackCode: 'MODEL_UNAVAILABLE' };
+}
+
 function createSuggestionProvider({ remote } = {}) {
   const provider = {
     suggest(text, context = {}) {
@@ -100,7 +104,7 @@ function createSuggestionProvider({ remote } = {}) {
       if (!remote?.suggest || !normalized) return fallback;
       return Promise.resolve(remote.suggest({ text: normalized, analysis, context }))
         .then((result) => normalizeRemoteSuggestion(result, fallback, analysis))
-        .catch(() => fallback);
+        .catch(() => localFallback(fallback));
     },
     suggestStream(text, context = {}, { onDelta, signal } = {}) {
       const normalized = normalizeText(text);
@@ -109,7 +113,7 @@ function createSuggestionProvider({ remote } = {}) {
       if (!remote?.suggestStream || !normalized) return fallback;
       return Promise.resolve(remote.suggestStream({ text: normalized, analysis, context, onDelta, signal }))
         .then((result) => normalizeRemoteSuggestion(result, fallback, analysis))
-        .catch(() => fallback);
+        .catch(() => localFallback(fallback));
     },
   };
   return provider;

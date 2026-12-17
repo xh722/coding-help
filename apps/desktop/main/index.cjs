@@ -254,6 +254,7 @@ function createAppDependencies(options = {}) {
   }
   let suggestionQueue = Promise.resolve();
   let suggestionAbortController = null;
+  let suggestionRequest = null;
   const assistantDiagnostics = () => ({ mode: assistant ? 'remote' : 'local', endpointConfigured: Boolean(assistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
   let codingRemote = null;
   let codingAssistantEndpoint = null;
@@ -335,13 +336,23 @@ function createAppDependencies(options = {}) {
   }
   function publishSuggestion(result, sourceEvent) {
     if (!result?.text) return;
+    if (result.fallback) {
+      broadcast({
+        type: 'suggestion.fallback',
+        code: typeof result.fallbackCode === 'string' ? result.fallbackCode : 'MODEL_UNAVAILABLE',
+        message: 'Model unavailable; local coaching used.',
+        ...(sourceEvent.manual ? { source: 'manual' } : {}),
+      });
+    }
     emit({ type: 'suggestion', ...result, timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.demo ? { demo: true } : {}), ...(sourceEvent.manual ? { manual: true } : {}) });
   }
   function requestSuggestion(text, context = {}, sourceEvent = {}) {
     const canStream = typeof suggestions.suggestStream === 'function';
     if (canStream) suggestionAbortController?.abort();
     const controller = canStream ? new AbortController() : null;
+    const request = { controller, sourceEvent };
     suggestionAbortController = controller;
+    suggestionRequest = request;
     const selectedKnowledge = knowledgeContext(text);
     const suggestionContext = { ...context, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) };
     broadcast({ type: 'suggestion.started', timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.manual ? { source: 'manual' } : {}) });
@@ -354,14 +365,20 @@ function createAppDependencies(options = {}) {
     if (result?.then) {
       const run = suggestionQueue.then(() => result).then((suggestion) => {
         if (!controller?.signal.aborted) publishSuggestion(suggestion, sourceEvent);
+      }).catch(() => {
+        if (!controller?.signal.aborted) {
+          broadcast({ type: 'suggestion.failed', code: 'SUGGESTION_UNAVAILABLE', message: 'Coaching suggestion unavailable.', ...(sourceEvent.manual ? { source: 'manual' } : {}) });
+        }
       }).finally(() => {
         if (suggestionAbortController === controller) suggestionAbortController = null;
+        if (suggestionRequest === request) suggestionRequest = null;
       });
       suggestionQueue = run.catch(() => {});
       return run;
     }
     if (!controller?.signal.aborted) publishSuggestion(result, sourceEvent);
     if (suggestionAbortController === controller) suggestionAbortController = null;
+    if (suggestionRequest === request) suggestionRequest = null;
     return result;
   }
   const emit = (event) => {
@@ -705,6 +722,8 @@ function createAppDependencies(options = {}) {
     'suggestion.cancel': () => {
       if (!suggestionAbortController) return { ok: true, cancelled: false };
       suggestionAbortController.abort();
+      broadcast({ type: 'suggestion.cancelled', code: 'SUGGESTION_CANCELLED', ...(suggestionRequest?.sourceEvent?.manual ? { source: 'manual' } : {}) });
+      suggestionRequest = null;
       return { ok: true, cancelled: true };
     },
     'session.start': ({ title, language, notes }) => serialize(() => startSession({ title, language, notes })),

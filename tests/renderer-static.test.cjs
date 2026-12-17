@@ -60,6 +60,12 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(app, /coding-answer\.failed/);
   assert.match(app, /coding-answer-cancel/);
   assert.match(app, /suggestion\.delta/);
+  assert.match(app, /suggestion\.cancelled/);
+  assert.match(app, /suggestion\.failed/);
+  assert.match(app, /suggestion\.fallback/);
+  assert.match(app, /Coaching stopped/);
+  assert.match(app, /Coaching suggestion unavailable/);
+  assert.match(app, /local coaching used/);
   assert.match(read('index.html'), /id="screen-ocr"/);
   assert.match(read('index.html'), /id="coding-answer"/);
   assert.match(read('index.html'), /id="coding-answer-code"/);
@@ -92,4 +98,7 @@ test('overlay renderer uses only the narrow local bridge', () => {
   assert.match(overlay, /session\.get-current/);
   assert.match(overlay, /session\.paused|session\.resumed|session\.stopped/);
   assert.match(overlay, /coding-answer\.result/);
+  assert.match(overlay, /suggestion\.cancelled/);
+  assert.match(overlay, /suggestion\.failed/);
+  assert.match(overlay, /suggestion\.fallback/);
 });

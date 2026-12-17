@@ -96,15 +96,63 @@ test('main manual interview command streams a suggestion and supports cancellati
       },
     },
   });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
   t.after(() => deps.shutdown());
   const context = { source: 'renderer', windowId: 1 };
   const started = await deps.router.dispatch('interview.suggest', { text: 'How do you debug a production incident?', language: 'en' }, context);
   assert.deepEqual(started, { ok: true, started: true });
-  assert.deepEqual(events[0], { type: 'request', text: 'How do you debug a production incident?', context: { language: 'en' } });
+  assert.deepEqual(events.find((event) => event.type === 'request'), { type: 'request', text: 'How do you debug a production incident?', context: { language: 'en' } });
   const cancelled = await deps.router.dispatch('suggestion.cancel', {}, context);
   assert.deepEqual(cancelled, { ok: true, cancelled: true });
   resolveSuggestion();
   await deps.flushSessionEvents();
+  assert.deepEqual(events.find((event) => event.type === 'suggestion.cancelled'), {
+    type: 'suggestion.cancelled',
+    code: 'SUGGESTION_CANCELLED',
+    source: 'manual',
+  });
+});
+
+test('main reports a sanitized suggestion failure when a provider rejects', async (t) => {
+  const events = [];
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    suggestions: { suggestStream: async () => { throw Object.assign(new Error('apiKey=secret'), { code: 'MODEL_PROVIDER_UNAVAILABLE' }); } },
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  await deps.router.dispatch('interview.suggest', { text: 'Tell me about yourself.' }, { source: 'renderer', windowId: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  await deps.flushSessionEvents();
+
+  assert.deepEqual(events.find((event) => event.type === 'suggestion.failed'), {
+    type: 'suggestion.failed',
+    code: 'SUGGESTION_UNAVAILABLE',
+    message: 'Coaching suggestion unavailable.',
+    source: 'manual',
+  });
+  assert.doesNotMatch(JSON.stringify(events), /apiKey|secret/);
+});
+
+test('main labels a local fallback after remote coaching fails', async (t) => {
+  const events = [];
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    suggestions: { suggestStream: async () => ({ text: '本地规则建议', source: 'local', fallback: true, fallbackCode: 'MODEL_UNAVAILABLE' }) },
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  await deps.router.dispatch('interview.suggest', { text: 'Tell me about yourself.' }, { source: 'renderer', windowId: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  await deps.flushSessionEvents();
+
+  assert.deepEqual(events.find((event) => event.type === 'suggestion.fallback'), {
+    type: 'suggestion.fallback',
+    code: 'MODEL_UNAVAILABLE',
+    message: 'Model unavailable; local coaching used.',
+    source: 'manual',
+  });
+  assert.equal(events.some((event) => event.type === 'suggestion' && event.text === '本地规则建议'), true);
 });
 
 test('IPC command allowlist is mirrored by preload validation', async () => {

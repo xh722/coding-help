@@ -22,7 +22,9 @@ test('Windows installer script launches embedded app and supports uninstall', ()
   assert.match(script, /Filename: "\{app\}\\electron\.exe"/);
   assert.match(script, /Parameters: """\{app\}\\resources\\app"""/);
   assert.match(script, /Uninstallable=yes/);
-  assert.match(script, /PrivilegesRequired=admin/);
+  assert.match(script, /PrivilegesRequired=lowest/);
+  assert.match(script, /DefaultDirName=\{localappdata\}\\Programs\\InterviewCoder Local Rebuild/);
+  assert.match(script, /\{userdesktop\}/);
 });
 
 test('Windows installer build writes a source-bound manifest and checker rejects revision drift', () => {

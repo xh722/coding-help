@@ -104,7 +104,10 @@
     if (event.type === 'transcript.partial' || event.type === 'transcript.final') { transcriptTimeline.apply(event); renderTranscript(); }
     if (event.type === 'suggestion.started') { renderSuggestionStream('', true); $('interview-status').textContent = event.source === 'manual' ? 'Generating coaching suggestion…' : 'Generating transcript coaching…'; $('interview-cancel').disabled = false; }
     if (event.type === 'suggestion.delta') renderSuggestionStream(event.text);
-    if (event.type === 'suggestion') { finishSuggestionStream(); addEvent($('suggestions'), event.text || 'Suggestion received', event.timestamp); $('interview-ask').disabled = false; $('interview-cancel').disabled = true; $('interview-status').textContent = 'Coaching suggestion ready.'; }
+    if (event.type === 'suggestion') { finishSuggestionStream(); addEvent($('suggestions'), event.text || 'Suggestion received', event.timestamp); $('interview-ask').disabled = false; $('interview-cancel').disabled = true; $('interview-status').textContent = event.fallback ? 'Model unavailable; local coaching used.' : 'Coaching suggestion ready.'; }
+    if (event.type === 'suggestion.cancelled') { finishSuggestionStream(); $('interview-ask').disabled = false; $('interview-cancel').disabled = true; $('interview-status').textContent = 'Coaching stopped.'; }
+    if (event.type === 'suggestion.failed') { finishSuggestionStream(); $('interview-ask').disabled = false; $('interview-cancel').disabled = true; $('interview-status').textContent = event.message || 'Coaching suggestion unavailable.'; }
+    if (event.type === 'suggestion.fallback') $('interview-status').textContent = event.message || 'Model unavailable; local coaching used.';
     if (event.type === 'capture.started' || event.type === 'session.resumed') { state.session = state.session || {}; state.session.state = 'active'; renderSession(); }
     if (event.type === 'session.paused') { state.session = state.session || {}; state.session.state = 'paused'; renderSession(); }
     if (event.type === 'capture.stopped' || event.type === 'session.stopped') { state.session = state.session || {}; state.session.state = 'stopped'; renderSession(); }

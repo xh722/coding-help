@@ -12,7 +12,7 @@
 
 - [x] **多协议模型 provider**：统一连接测试和文本回答请求，支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages；保留旧自定义 JSON endpoint 兼容路径。
 - [x] **流式模型回答**：在不把 partial 写入会话历史的前提下，为面试教练和屏幕 Coding 答案增加增量显示、取消和超时清理；三种模型协议支持 SSE，旧 JSON endpoint 自动回退。
-- [x] **手动面试题教练**：Dashboard 可直接粘贴面试问题，不启动音频也能调用本地规则或模型 API，支持知识库上下文、流式显示和取消。
+- [x] **手动面试题教练**：Dashboard 可直接粘贴面试问题，不启动音频也能调用本地规则或模型 API，支持知识库上下文、流式显示、取消、硬失败提示和远程失败后的本地回退提示。
 - [x] **本地知识库检索**：Dashboard 可导入 Markdown/TXT/JSON 面经和项目资料；本地切片、关键词检索、上下文裁剪、启用开关、删除和持久化已完成。未选择的文件、原始路径、截图和 API key 不进入模型请求；PDF/向量检索仍待后续独立验收。
 
 ## 后续执行清单（按顺序）
