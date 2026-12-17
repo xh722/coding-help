@@ -64,6 +64,24 @@ test('coding assistant auto-detects an OpenAI-compatible chat completions endpoi
   assert.equal(result.summary, 'Use a set.');
 });
 
+test('coding assistant uses OpenAI Responses through the shared model provider', async () => {
+  let request;
+  const assistant = createHttpCodingAssistant({
+    endpoint: 'https://api.example.test/v1', protocol: 'openai-responses', apiKey: 'secret-key', model: 'reasoner',
+    fetchImpl: async (url, options) => {
+      request = { url: String(url), options, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({ output_text: JSON.stringify({ summary: 'Use a monotonic stack.', code: 'solve();' }) }), { status: 200 });
+    },
+  });
+  const result = await assistant.analyze({ text: 'Next greater element', language: 'javascript' });
+  assert.equal(request.url, 'https://api.example.test/v1/responses');
+  assert.equal(request.options.headers.authorization, 'Bearer secret-key');
+  assert.equal(request.body.model, 'reasoner');
+  assert.equal(request.body.input[0].role, 'user');
+  assert.match(request.body.input[0].content[0].text, /Next greater element/);
+  assert.equal(result.summary, 'Use a monotonic stack.');
+});
+
 test('coding assistant rejects invalid endpoints and empty prompts', async () => {
   assert.throws(() => createHttpCodingAssistant({ endpoint: 'file:///tmp/coding' }), /HTTP URL/i);
   assert.throws(() => createHttpCodingAssistant({ endpoint: 'https://user:pass@example.test/coding' }), /credentials/i);

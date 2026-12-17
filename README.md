@@ -24,7 +24,7 @@
 | 本地 API | 已完成 | loopback 绑定、登录、刷新、用户、会话历史、事件、结构化错误；会话/事件可持久化恢复 |
 | 模型接入向导 | 已完成 | Dashboard 支持 OpenAI-compatible `/v1` 或 `/chat/completions` endpoint、连接测试、脱敏错误和本地保存；测试不会写入配置 |
 | 会话状态机 | 已完成 | idle、active、paused、stopped；支持停止后再次开始，音频错误会停止并提示；生命周期事件写入历史记录 |
-| 转写 provider | 已完成（演示 + loopback + 远程模型 API） | 默认只显示 PCM 统计；配置 `CODING_HELP_TRANSCRIPTION_URL` 后使用本地 loopback ASR；在 Dashboard 保存模型 API 后，自动把 OpenAI-compatible `/v1/chat/completions` 或 `/v1` 推导为 `/v1/audio/transcriptions`，按 5 秒窗口、500ms 重叠串行发送 multipart WAV；partial 只做临时 UI 更新，final 才写入历史；远程 API 的具体模型兼容性仍需按服务商验收 |
+| 转写 provider | 已完成（演示 + loopback + 远程模型 API） | 默认只显示 PCM 统计；配置 `CODING_HELP_TRANSCRIPTION_URL` 后使用本地 loopback ASR；OpenAI Chat 模型可推导 `/audio/transcriptions` 并按 5 秒窗口、500ms 重叠串行发送 multipart WAV；Anthropic Messages 和 OpenAI Responses 本轮不宣称远程音频能力；partial 只做临时 UI 更新，final 才写入历史 |
 | 平台中立音频 provider | 已完成 | 可在 Dashboard 选择本地 PCM WAV，完整帧分块、暂停/恢复、输入统计和错误清理 |
 | 本地建议 provider | 已完成 | 根据最后一条转写生成本地建议，不访问网络 |
 | 屏幕枚举 | 已完成 | 通过 Electron `screen` 枚举显示器，`desktopCapturer` 获取屏幕图像 |
@@ -64,7 +64,7 @@
 2. API key（服务商不要求时可留空）。
 3. 模型名。
 
-先点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入但不会保存配置。验证成功后再点击 `Save model API`，即可使用面试教练、`Recognize & solve` 屏幕 Coding 答案和远程语音转写。当前连接测试支持 OpenAI-compatible `/v1` base URL 或 `/chat/completions` endpoint；以 `/chat/completions` 结尾的 endpoint 会使用 `messages` 请求，并把同一 API 根路径推导为 `/audio/transcriptions` 上传 WAV。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
+先点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入但不会保存配置。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。验证成功后再点击 `Save model API`，即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
 
 Windows portable 包当前未做代码签名，首次运行时若 Windows SmartScreen 提示未知发布者，请确认下载来源为本项目 GitHub Releases 后再允许运行。macOS 暂无正式发布包。
 
@@ -133,7 +133,7 @@ sudo apt install ./dist/interviewcoder-local-rebuild_<version>_amd64.deb
 
 Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并提供 `/usr/bin/interviewcoder-local-rebuild` 和桌面入口。包检查器会解包并重新验证内部 manifest；当前包没有代码签名、自动更新或卸载后数据迁移逻辑。
 
-安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 后，在 `MODEL API / Connect your model` 卡片填写对方提供的 API endpoint、API key 和模型名，先点击 `Test connection`，确认成功后再点击 `Save model API`。当前连接测试支持 OpenAI-compatible `/v1` base URL 或 `/chat/completions` endpoint。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；模型请求只通过 `Authorization: Bearer ...` 发送。
+安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 后，在 `MODEL API / Connect your model` 卡片填写对方提供的 API endpoint、API key 和模型名，协议保持 `Auto detect` 或按服务商选择，先点击 `Test connection`，确认成功后再点击 `Save model API`。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；OpenAI 使用 `Authorization: Bearer ...`，Anthropic 使用专用 `x-api-key` 请求头。
 
 启动后使用本地演示账户：
 

@@ -9,8 +9,9 @@ Linux x64 Debian 包已经包含 Electron runtime，并声明 `tesseract-ocr`、
 - `API endpoint`：必须是 `http` 或 `https` URL；不能把用户名和密码嵌入 URL。
 - `API key`：可选；保存后只在主进程本地设置文件中保留，界面只显示“已保存”，不会回显密钥。
 - `Model name`：必填；会作为请求中的 `model` 字段发送。
+- `Protocol`：默认 `Auto detect`；也可以选择 `OpenAI Chat Completions`、`OpenAI Responses` 或 `Anthropic Messages`。
 
-当前只支持 OpenAI-compatible `/v1` base URL 或 `/chat/completions` endpoint。建议先点击 `Test connection`：它使用当前表单内容发送最小探测请求，不写入设置文件；成功后再点击 `Save model API`。保存后配置立即生效，不需要重启应用。`Clear saved API` 会删除应用保存的配置；如果系统仍设置了环境变量，清除后会回退到环境变量兼容配置。
+当前模型连接测试和文本回答支持三种协议。`Auto detect` 会根据 `/messages`、`/responses` 和 `/chat/completions` 后缀判断；`/v1` base URL 默认按 OpenAI Chat 处理。建议先点击 `Test connection`：它使用当前表单内容发送最小探测请求，不写入设置文件；成功后再点击 `Save model API`。保存后配置立即生效，不需要重启应用。`Clear saved API` 会删除应用保存的配置；如果系统仍设置了环境变量，清除后会回退到环境变量兼容配置。
 
 配置文件位于 Electron 的用户数据目录下，文件名为 `local-rebuild-model-settings.json`，写入采用临时文件加原子替换，Unix 系统会尽量使用 `0600` 权限。API key 不进入会话事件、历史备份或 JSON 请求体。
 
@@ -23,9 +24,9 @@ export CODING_HELP_CODING_MODEL=your-coding-model
 npm start
 ```
 
-环境变量不是安装包使用者的必需步骤，只用于 CI/headless 或批量部署。应用启动时优先使用 Dashboard 保存的配置，没有保存配置时才读取环境变量。endpoint 以 `/chat/completions` 结尾时，Coding provider 会自动发送标准 OpenAI-compatible `messages` 请求，并解析 `choices[0].message.content`；其他 endpoint 使用下方项目 JSON 请求契约。
+环境变量不是安装包使用者的必需步骤，只用于 CI/headless 或批量部署。应用启动时优先使用 Dashboard 保存的配置，没有保存配置时才读取环境变量。可额外设置 `CODING_HELP_MODEL_PROTOCOL=auto|openai-chat|openai-responses|anthropic-messages`；未设置时为 `auto`。无法识别的旧 endpoint 继续使用下方项目 JSON 请求契约。
 
-API key 只放在 `Authorization: Bearer ...` 请求头，不进入 JSON 请求体。模型 endpoint 必须是 `http` 或 `https` URL，不能在 URL 中嵌入用户名和密码。
+OpenAI API key 放在 `Authorization: Bearer ...`，Anthropic API key 放在 `x-api-key`，都不进入 JSON 请求体。模型 endpoint 必须是 `http` 或 `https` URL，不能在 URL 中嵌入用户名和密码。当前远程音频转写只支持原有 OpenAI-compatible 路径。
 
 ## 触发和数据流
 

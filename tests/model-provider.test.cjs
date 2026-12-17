@@ -20,13 +20,15 @@ test('model provider probes an OpenAI-compatible v1 endpoint without persisting 
     },
   });
 
-  assert.equal(provider.kind, 'openai-compatible');
+  assert.equal(provider.kind, 'model-provider');
+  assert.equal(provider.protocol, 'openai-chat');
   assert.deepEqual(provider.capabilities, { chat: true, vision: false, audio: false, streaming: false });
   const result = await provider.testConnection();
 
   assert.equal(result.ok, true);
   assert.equal(result.code, 'MODEL_CONNECTION_OK');
   assert.equal(result.provider, 'openai-compatible');
+  assert.equal(result.protocol, 'openai-chat');
   assert.equal(result.model, 'coder');
   assert.equal(request.url, 'https://api.example.test/v1/chat/completions');
   assert.equal(request.options.method, 'POST');
@@ -86,4 +88,86 @@ test('model provider validates HTTP endpoints and timeout bounds', () => {
   assert.throws(() => createModelProvider({ endpoint: 'file:///tmp/model', model: 'coder' }), /HTTP URL/i);
   assert.throws(() => createModelProvider({ endpoint: 'https://user:pass@example.test/v1', model: 'coder' }), /credentials/i);
   assert.throws(() => createModelProvider({ endpoint: 'https://api.example.test/v1', model: 'coder', timeoutMs: 0 }), /timeout/i);
+});
+
+test('model provider supports OpenAI Responses with protocol-specific URL and body', async () => {
+  let request;
+  const provider = createModelProvider({
+    endpoint: 'https://api.example.test/v1',
+    protocol: 'openai-responses',
+    apiKey: 'responses-secret',
+    model: 'reasoner',
+    fetchImpl: async (url, options) => {
+      request = { url: String(url), options, body: JSON.parse(options.body) };
+      return successResponse({ id: 'resp-1', output_text: 'OK' });
+    },
+  });
+
+  assert.equal(provider.protocol, 'openai-responses');
+  assert.equal((await provider.testConnection()).ok, true);
+  assert.equal(request.url, 'https://api.example.test/v1/responses');
+  assert.equal(request.options.headers.authorization, 'Bearer responses-secret');
+  assert.deepEqual(request.body, {
+    model: 'reasoner',
+    input: [{ role: 'user', content: [{ type: 'input_text', text: 'Reply with OK only.' }] }],
+    max_output_tokens: 1,
+    temperature: 0,
+  });
+});
+
+test('model provider supports Anthropic Messages with protocol-specific headers and body', async () => {
+  let request;
+  const provider = createModelProvider({
+    endpoint: 'https://api.example.test/v1',
+    protocol: 'anthropic-messages',
+    apiKey: 'anthropic-secret',
+    model: 'claude-test',
+    fetchImpl: async (url, options) => {
+      request = { url: String(url), options, body: JSON.parse(options.body) };
+      return successResponse({ id: 'msg-1', content: [{ type: 'text', text: 'OK' }] });
+    },
+  });
+
+  assert.equal(provider.protocol, 'anthropic-messages');
+  assert.equal((await provider.testConnection()).ok, true);
+  assert.equal(request.url, 'https://api.example.test/v1/messages');
+  assert.equal(request.options.headers['x-api-key'], 'anthropic-secret');
+  assert.equal(request.options.headers['anthropic-version'], '2023-06-01');
+  assert.equal(request.options.headers.authorization, undefined);
+  assert.deepEqual(request.body, {
+    model: 'claude-test',
+    messages: [{ role: 'user', content: 'Reply with OK only.' }],
+    max_tokens: 1,
+    temperature: 0,
+  });
+});
+
+test('model provider auto-detects protocol from endpoint suffixes', () => {
+  assert.equal(createModelProvider({ endpoint: 'https://api.example.test/v1/messages', model: 'claude' }).protocol, 'anthropic-messages');
+  assert.equal(createModelProvider({ endpoint: 'https://api.example.test/v1/responses', model: 'reasoner' }).protocol, 'openai-responses');
+  assert.equal(createModelProvider({ endpoint: 'https://api.example.test/v1', model: 'chat' }).protocol, 'openai-chat');
+});
+
+test('model provider completes and normalizes text for all supported protocols', async (t) => {
+  const cases = [
+    { protocol: 'openai-chat', response: { choices: [{ message: { content: 'chat answer' } }] }, expected: 'chat answer' },
+    { protocol: 'openai-responses', response: { output: [{ content: [{ type: 'output_text', text: 'responses answer' }] }] }, expected: 'responses answer' },
+    { protocol: 'anthropic-messages', response: { content: [{ type: 'text', text: 'anthropic answer' }] }, expected: 'anthropic answer' },
+  ];
+  for (const item of cases) {
+    await t.test(item.protocol, async () => {
+      const provider = createModelProvider({
+        endpoint: item.protocol === 'openai-chat' ? 'https://api.example.test/v1' : `https://api.example.test/${item.protocol === 'openai-responses' ? 'v1/responses' : 'v1/messages'}`,
+        protocol: item.protocol,
+        model: 'model',
+        fetchImpl: async () => successResponse(item.response),
+      });
+      const result = await provider.complete({ messages: [{ role: 'user', content: 'Explain this.' }] });
+      assert.deepEqual(result, { ok: true, text: item.expected, protocol: item.protocol, model: 'model' });
+    });
+  }
+});
+
+test('model provider rejects unsupported explicit protocols without making a request', () => {
+  assert.throws(() => createModelProvider({ endpoint: 'https://api.example.test/v1', protocol: 'gemini', model: 'model' }), /protocol/i);
 });

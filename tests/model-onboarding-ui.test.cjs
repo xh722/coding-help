@@ -13,9 +13,15 @@ const styles = fs.readFileSync(path.join(rendererRoot, 'styles.css'), 'utf8');
 test('model onboarding exposes an accessible connection test flow', () => {
   assert.match(html, /id="model-settings-test"[^>]*type="button"/);
   assert.match(html, /id="model-connection-status"[^>]*role="status"[^>]*aria-live="polite"/);
-  assert.match(html, /OpenAI-compatible.*chat\/completions/i);
+  assert.match(html, /id="model-protocol"[^>]*>/);
+  assert.match(html, /Auto detect/);
+  assert.match(html, /OpenAI Chat Completions/);
+  assert.match(html, /OpenAI Responses/);
+  assert.match(html, /Anthropic Messages/);
   assert.match(app, /settings\.test-model/);
   assert.match(app, /model-settings-test/);
   assert.match(app, /model-connection-status/);
+  assert.match(app, /model-protocol/);
+  assert.match(app, /protocol: \$\('\s*model-protocol/);
   assert.match(styles, /model-connection-status/);
 });

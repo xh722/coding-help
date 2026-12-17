@@ -39,7 +39,7 @@ npm run build:windows-installer
 npm run check:windows-installer
 ```
 
-安装目录只放程序文件；模型 endpoint、API key 和会话数据仍保存在当前 Windows 用户的 Electron `userData` 目录，卸载程序不会把这些用户数据上传到网络。首次启动后，在 `MODEL API / Connect your model` 卡片填写对方提供的 endpoint、API key 和模型名，先点击 `Test connection` 验证当前输入，再点击 `Save model API` 保存。连接测试不写入设置文件；API key 留空时，应用只会在主进程内复用已经保存的 key，不会回填到页面。
+安装目录只放程序文件；模型 endpoint、API key 和会话数据仍保存在当前 Windows 用户的 Electron `userData` 目录，卸载程序不会把这些用户数据上传到网络。首次启动后，在 `MODEL API / Connect your model` 卡片填写对方提供的 endpoint、API key 和模型名，协议默认使用 `Auto detect`，先点击 `Test connection` 验证当前输入，再点击 `Save model API` 保存。连接测试不写入设置文件；API key 留空时，应用只会在主进程内复用已经保存的 key，不会回填到页面。当前文本回答支持 OpenAI Chat、OpenAI Responses 和 Anthropic Messages；远程音频转写仍只支持 OpenAI-compatible 路径。
 
 准备本地 `faster-whisper` runtime 时，先使用只读检查：
 

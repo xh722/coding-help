@@ -44,6 +44,25 @@ test('HTTP interview assistant auto-detects an OpenAI-compatible chat completion
   assert.equal(result.text, '先给结论，再说明取舍。');
 });
 
+test('HTTP interview assistant uses Anthropic Messages through the shared model provider', async () => {
+  let request;
+  const assistant = createHttpInterviewAssistant({
+    endpoint: 'https://api.example.test/v1', protocol: 'anthropic-messages', apiKey: 'secret-key', model: 'claude-test',
+    fetchImpl: async (url, options) => {
+      request = { url: String(url), options, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify({ text: '先说结论，再讲取舍。' }) }] }), { status: 200 });
+    },
+  });
+  const result = await assistant.suggest({ text: '如何设计缓存？', analysis: { category: 'technical', framework: ['约束', '方案'] }, context: { language: 'zh' } });
+  assert.equal(request.url, 'https://api.example.test/v1/messages');
+  assert.equal(request.options.headers['x-api-key'], 'secret-key');
+  assert.equal(request.options.headers.authorization, undefined);
+  assert.equal(request.body.model, 'claude-test');
+  assert.equal(request.body.messages[0].role, 'user');
+  assert.match(request.body.messages[0].content, /如何设计缓存/);
+  assert.equal(result.text, '先说结论，再讲取舍。');
+});
+
 test('HTTP interview assistant rejects invalid endpoint configuration', () => {
   assert.throws(() => createHttpInterviewAssistant({ endpoint: 'file:///tmp/assistant' }), /HTTP URL/i);
   assert.throws(() => createHttpInterviewAssistant({ endpoint: 'https://user:pass@example.test/suggest' }), /credentials/i);

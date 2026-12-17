@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { normalizeModelProtocol } = require('../providers/model-provider.cjs');
 
 const SETTINGS_VERSION = 1;
 
@@ -10,14 +11,15 @@ function normalizeModelSettings(value = {}) {
   const endpoint = typeof value.endpoint === 'string' ? value.endpoint.trim() : '';
   const apiKey = typeof value.apiKey === 'string' ? value.apiKey.trim() : '';
   const model = typeof value.model === 'string' ? value.model.trim() : '';
-  if (!endpoint && (apiKey || model)) throw new TypeError('Model endpoint is required when other model settings are provided.');
+  const protocol = normalizeModelProtocol(value.protocol);
+  if (!endpoint && (apiKey || model || protocol !== 'auto')) throw new TypeError('Model endpoint is required when other model settings are provided.');
   if (endpoint) {
     let url;
     try { url = new URL(endpoint); } catch { throw new TypeError('Model endpoint must be a valid HTTP URL.'); }
     if (!['http:', 'https:'].includes(url.protocol)) throw new TypeError('Model endpoint must be an HTTP URL.');
     if (url.username || url.password) throw new TypeError('Model endpoint must not contain credentials.');
   }
-  return { endpoint, apiKey, model };
+  return { endpoint, apiKey, model, protocol };
 }
 
 function publicModelSettings(value = {}) {
@@ -25,6 +27,7 @@ function publicModelSettings(value = {}) {
   return {
     endpoint: settings.endpoint,
     model: settings.model,
+    protocol: settings.protocol,
     configured: Boolean(settings.endpoint),
     hasApiKey: Boolean(settings.apiKey),
   };

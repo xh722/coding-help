@@ -20,10 +20,15 @@ function fakeFs() {
 }
 
 test('model settings normalize HTTP endpoint and never expose the API key publicly', () => {
-  const normalized = normalizeModelSettings({ endpoint: ' https://model.example/v1 ', apiKey: 'secret', model: ' coder ' });
-  assert.deepEqual(normalized, { endpoint: 'https://model.example/v1', apiKey: 'secret', model: 'coder' });
-  assert.deepEqual(publicModelSettings(normalized), { endpoint: 'https://model.example/v1', model: 'coder', configured: true, hasApiKey: true });
+  const normalized = normalizeModelSettings({ endpoint: ' https://model.example/v1 ', apiKey: 'secret', model: ' coder ', protocol: 'anthropic-messages' });
+  assert.deepEqual(normalized, { endpoint: 'https://model.example/v1', apiKey: 'secret', model: 'coder', protocol: 'anthropic-messages' });
+  assert.deepEqual(publicModelSettings(normalized), { endpoint: 'https://model.example/v1', model: 'coder', protocol: 'anthropic-messages', configured: true, hasApiKey: true });
   assert.doesNotMatch(JSON.stringify(publicModelSettings(normalized)), /secret/);
+});
+
+test('model settings default to automatic protocol detection', () => {
+  assert.equal(normalizeModelSettings({ endpoint: 'https://model.example/v1', model: 'coder' }).protocol, 'auto');
+  assert.equal(publicModelSettings({ endpoint: 'https://model.example/v1', model: 'coder' }).protocol, 'auto');
 });
 
 test('model settings reject unsafe endpoint schemes and embedded credentials', () => {
@@ -34,8 +39,8 @@ test('model settings reject unsafe endpoint schemes and embedded credentials', (
 test('model settings store writes atomically with restrictive permissions', () => {
   const fs = fakeFs();
   const store = createModelSettingsStore('/tmp/model-settings.json', { fs });
-  store.write({ endpoint: 'https://model.example', apiKey: 'secret', model: 'coder' });
+  store.write({ endpoint: 'https://model.example', apiKey: 'secret', model: 'coder', protocol: 'openai-responses' });
   assert.equal(fs.files.has('/tmp/model-settings.json.tmp'), false);
-  assert.deepEqual(store.read(), { endpoint: 'https://model.example', apiKey: 'secret', model: 'coder' });
-  assert.deepEqual(JSON.parse(fs.files.get('/tmp/model-settings.json')), { version: 1, settings: { endpoint: 'https://model.example', apiKey: 'secret', model: 'coder' } });
+  assert.deepEqual(store.read(), { endpoint: 'https://model.example', apiKey: 'secret', model: 'coder', protocol: 'openai-responses' });
+  assert.deepEqual(JSON.parse(fs.files.get('/tmp/model-settings.json')), { version: 1, settings: { endpoint: 'https://model.example', apiKey: 'secret', model: 'coder', protocol: 'openai-responses' } });
 });

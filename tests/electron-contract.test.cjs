@@ -158,7 +158,7 @@ test('main saves model settings without exposing the API key and applies them im
   t.after(() => deps.shutdown());
 
   const saved = await deps.router.dispatch('settings.save-model', { endpoint: 'https://model.example/v1/coding', apiKey: 'secret-key', model: 'coder' }, { source: 'renderer', windowId: 1 });
-  assert.deepEqual(saved, { endpoint: 'https://model.example/v1/coding', model: 'coder', configured: true, hasApiKey: true });
+  assert.deepEqual(saved, { endpoint: 'https://model.example/v1/coding', model: 'coder', protocol: 'auto', configured: true, hasApiKey: true });
   assert.doesNotMatch(JSON.stringify(saved), /secret-key/);
   assert.deepEqual(await deps.router.dispatch('settings.get-model', {}, { source: 'renderer', windowId: 1 }), saved);
   const result = await deps.coding.analyze({ text: 'Given an array. Input and output. Constraints: n <= 10^5.', language: 'javascript' });

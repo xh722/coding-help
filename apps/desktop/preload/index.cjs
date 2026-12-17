@@ -4,7 +4,7 @@
 const SCHEMAS = Object.freeze({
   'auth.login': { required: ['email', 'password'], fields: { email: 'string', password: 'string' } },
   'auth.logout': { required: [], fields: {} }, 'auth.get-session': { required: [], fields: {} },
-  'settings.get-model': { required: [], fields: {} }, 'settings.test-model': { required: ['endpoint', 'model'], fields: { endpoint: 'string', apiKey: 'string', model: 'string' } }, 'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string' } }, 'settings.clear-model': { required: [], fields: {} },
+  'settings.get-model': { required: [], fields: {} }, 'settings.test-model': { required: ['endpoint', 'model'], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string' } }, 'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string' } }, 'settings.clear-model': { required: [], fields: {} },
   'session.start': { required: ['title'], fields: { title: 'string', language: 'string', notes: 'string' } },
   'session.pause': { required: [], fields: {} }, 'session.resume': { required: [], fields: {} }, 'session.stop': { required: [], fields: {} }, 'session.get-current': { required: [], fields: {} }, 'session.list': { required: [], fields: {} }, 'session.delete': { required: ['id'], fields: { id: 'string' } }, 'session.export': { required: [], fields: {} }, 'session.import': { required: [], fields: {} },
   'capture.get-displays': { required: [], fields: {} }, 'capture.take-screenshot': { required: [], fields: { displayId: 'string' } }, 'capture.ocr-screen': { required: [], fields: {} },

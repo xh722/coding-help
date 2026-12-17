@@ -22,7 +22,7 @@ const { createSuggestionProvider } = require('../../../packages/providers/sugges
 const { createHttpInterviewAssistant } = require('../../../packages/providers/interview-assistant-http.cjs');
 const { createCodingAssistantProvider } = require('../../../packages/providers/coding-assistant.cjs');
 const { createHttpCodingAssistant } = require('../../../packages/providers/coding-assistant-http.cjs');
-const { createModelProvider } = require('../../../packages/providers/model-provider.cjs');
+const { createModelProvider, resolveModelEndpoint } = require('../../../packages/providers/model-provider.cjs');
 const { createModelSettingsStore, normalizeModelSettings, publicModelSettings } = require('../../../packages/core/model-settings.cjs');
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
@@ -195,9 +195,10 @@ function createAppDependencies(options = {}) {
       endpoint: options.codingAssistantEndpoint ?? options.assistantEndpoint ?? process.env.CODING_HELP_CODING_URL ?? process.env.CODING_HELP_ASSISTANT_URL,
       apiKey: options.codingAssistantApiKey ?? options.assistantApiKey ?? process.env.CODING_HELP_CODING_API_KEY ?? process.env.CODING_HELP_ASSISTANT_API_KEY,
       model: options.codingAssistantModel ?? options.assistantModel ?? process.env.CODING_HELP_CODING_MODEL ?? process.env.CODING_HELP_ASSISTANT_MODEL,
+      protocol: options.modelProtocol ?? process.env.CODING_HELP_MODEL_PROTOCOL ?? 'auto',
     };
     if (typeof raw.endpoint !== 'string' || !raw.endpoint.trim()) return { endpoint: '', apiKey: '', model: '' };
-    try { return normalizeModelSettings(raw); } catch { return { endpoint: '', apiKey: '', model: '' }; }
+    try { return normalizeModelSettings(raw); } catch { return { endpoint: '', apiKey: '', model: '', protocol: 'auto' }; }
   };
   const effectiveModelSettings = () => savedModelSettings || environmentModelSettings();
   let assistant = explicitAssistant;
@@ -208,7 +209,7 @@ function createAppDependencies(options = {}) {
     assistantEndpoint = settings.endpoint || null;
     if (!assistantEndpoint) { assistant = null; return; }
     try {
-      assistant = createHttpInterviewAssistant({ endpoint: assistantEndpoint, apiKey: settings.apiKey, model: settings.model, fetchImpl: options.assistantFetch || globalThis.fetch });
+      assistant = createHttpInterviewAssistant({ endpoint: assistantEndpoint, apiKey: settings.apiKey, model: settings.model, protocol: settings.protocol, fetchImpl: options.assistantFetch || globalThis.fetch });
     } catch { assistant = null; }
   }
   rebuildAssistant();
@@ -228,7 +229,7 @@ function createAppDependencies(options = {}) {
     codingRemote = null;
     if (codingAssistantEndpoint) {
       try {
-        codingRemote = createHttpCodingAssistant({ endpoint: codingAssistantEndpoint, apiKey: settings.apiKey, model: settings.model, fetchImpl: options.codingAssistantFetch || globalThis.fetch });
+        codingRemote = createHttpCodingAssistant({ endpoint: codingAssistantEndpoint, apiKey: settings.apiKey, model: settings.model, protocol: settings.protocol, fetchImpl: options.codingAssistantFetch || globalThis.fetch });
       } catch { codingRemote = null; }
     }
     coding = codingRemote ? createCodingAssistantProvider({ remote: codingRemote }) : null;
@@ -247,13 +248,18 @@ function createAppDependencies(options = {}) {
       }
     } else {
       const settings = effectiveModelSettings();
-      if (settings.endpoint) {
+      let remoteTranscriptionProtocol = null;
+      try { remoteTranscriptionProtocol = settings.endpoint ? resolveModelEndpoint(new URL(settings.endpoint), settings.protocol).protocol : null; } catch { remoteTranscriptionProtocol = null; }
+      const remoteTranscriptionSupported = remoteTranscriptionProtocol === 'openai-chat';
+      if (settings.endpoint && remoteTranscriptionSupported) {
         try {
           transcription = createRemoteHttpTranscriptionProvider({ endpoint: settings.endpoint, apiKey: settings.apiKey, model: settings.model, fetchImpl: options.transcriptionFetch || globalThis.fetch, clock: options.timer || globalThis });
           return;
         } catch {
           transcriptionConfigError = { code: 'TRANSCRIPTION_CONFIGURATION', message: 'The model API cannot be used for remote transcription; demo transcription remains active.' };
         }
+      } else if (settings.endpoint) {
+        transcriptionConfigError = { code: 'TRANSCRIPTION_CONFIGURATION', message: 'This model protocol does not support remote audio transcription; demo transcription remains active.' };
       }
     }
     transcription = createLocalTranscriptionProvider({ clock: options.timer || globalThis, mode: 'audio' });
@@ -559,6 +565,7 @@ function createAppDependencies(options = {}) {
           endpoint: payload.endpoint === undefined ? current.endpoint : payload.endpoint,
           apiKey: payload.apiKey?.trim() ? payload.apiKey : current.apiKey,
           model: payload.model === undefined ? current.model : payload.model,
+          protocol: payload.protocol === undefined ? current.protocol : payload.protocol,
         });
         const provider = createModelProvider({ ...settings, fetchImpl: options.modelProviderFetch || globalThis.fetch });
         const result = await provider.testConnection();
@@ -576,6 +583,7 @@ function createAppDependencies(options = {}) {
           endpoint: payload.endpoint === undefined ? current.endpoint : payload.endpoint,
           apiKey: payload.apiKey?.trim() ? payload.apiKey : current.apiKey,
           model: payload.model === undefined ? current.model : payload.model,
+          protocol: payload.protocol === undefined ? current.protocol : payload.protocol,
         });
         if (!modelSettingsStore) throw new Error('Model settings storage is unavailable.');
         modelSettingsStore.write(next);
