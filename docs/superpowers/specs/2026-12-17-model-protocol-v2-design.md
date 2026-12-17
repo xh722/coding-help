@@ -14,7 +14,7 @@
 
 ## 非目标
 
-- 本轮不实现流式输出、工具调用、图片输入、音频输入协议适配或知识库检索。
+- 本轮不实现工具调用、图片输入、音频输入协议适配或知识库检索；流式输出由后续独立设计实现。
 - 本轮不删除现有自定义 JSON endpoint 兼容路径；无法识别协议的旧 endpoint 继续由现有 legacy provider 处理，但连接测试会明确提示协议不支持。
 - 不复制参考项目的代码、提示词、素材或页面文案。
 
@@ -41,7 +41,7 @@ createModelProvider({ endpoint, apiKey, model, protocol, fetchImpl, timeoutMs })
 
 - `kind`：固定为 `model-provider`。
 - `protocol`：解析后的协议名。
-- `capabilities`：当前声明 `chat: true`，`streaming: false`，`vision: false`，`audio: false`。
+- `capabilities`：当前声明 `chat: true`，`streaming: true`，`vision: false`，`audio: false`。
 - `testConnection()`：发送最小探测请求，返回稳定、脱敏的状态码。
 - `complete({ messages, system, maxTokens, temperature, signal })`：发送一次文本回答请求，只返回 `{ ok, text, protocol, model }` 或固定错误。
 

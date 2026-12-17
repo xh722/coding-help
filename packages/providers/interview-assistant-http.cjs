@@ -44,7 +44,7 @@ function createHttpInterviewAssistant({ endpoint, apiKey, model, protocol = 'aut
     if (protocol !== 'auto') throw error;
   }
 
-  return {
+  const assistant = {
     async suggest({ text, analysis, context = {} } = {}) {
       if (modelProvider) {
         const result = await modelProvider.complete({
@@ -81,7 +81,21 @@ function createHttpInterviewAssistant({ endpoint, apiKey, model, protocol = 'aut
         clearTimeout(timer);
       }
     },
+    async suggestStream({ text, analysis, context = {}, onDelta, signal } = {}) {
+      if (typeof modelProvider?.stream !== 'function') return assistant.suggest({ text, analysis, context });
+      const result = await modelProvider.stream({
+        system: 'You are an interview coach. Return a JSON object with text, framework, and followUps. Do not include markdown fences around the JSON.',
+        messages: [{ role: 'user', content: `Interview transcript:\n${String(text || '')}\n\nQuestion category: ${analysis?.category || 'generic'}\nAnswer framework: ${(analysis?.framework || []).join(' → ')}\nLanguage: ${context.language || 'unknown'}` }],
+        maxTokens: 1024,
+        temperature: 0.2,
+        signal,
+        onDelta,
+      });
+      if (!result.ok) throw new Error(result.message || 'Assistant service unavailable.');
+      return parseChatContent(result.text);
+    },
   };
+  return assistant;
 }
 
 module.exports = { createHttpInterviewAssistant };

@@ -44,7 +44,7 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
     if (protocol !== 'auto') throw error;
   }
 
-  return {
+  const assistant = {
     async analyze({ text, language, detection } = {}) {
       const problemText = String(text || '').trim();
       if (!problemText) throw new TypeError('Coding problem text is required.');
@@ -82,7 +82,23 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
         clearTimeout(timer);
       }
     },
+    async analyzeStream({ text, language, detection, onDelta, signal } = {}) {
+      const problemText = String(text || '').trim();
+      if (!problemText) throw new TypeError('Coding problem text is required.');
+      if (typeof modelProvider?.stream !== 'function') return assistant.analyze({ text: problemText, language, detection });
+      const result = await modelProvider.stream({
+        system: 'You are a coding interview assistant. Return a JSON object with title, summary, approach, code, language, complexity, edgeCases, and followUps. Do not include markdown fences around the JSON.',
+        messages: [{ role: 'user', content: problemText }],
+        maxTokens: 2048,
+        temperature: 0.2,
+        signal,
+        onDelta,
+      });
+      if (!result.ok) throw new Error(result.message || 'Coding assistant service unavailable.');
+      return parseChatContent(result.text);
+    },
   };
+  return assistant;
 }
 
 module.exports = { createHttpCodingAssistant, parseChatContent, unwrapCodingResponse };

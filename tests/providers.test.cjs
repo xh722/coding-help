@@ -60,6 +60,20 @@ test('transcription emits partial then final and pause suppresses emissions unti
   assert.equal(events[1].timestamp, 1020);
 });
 
+test('suggestion provider forwards streaming deltas and normalizes the final suggestion', async () => {
+  const deltas = [];
+  const provider = createSuggestionProvider({ remote: {
+    suggestStream: async (value) => {
+      value.onDelta('partial coaching');
+      return { text: '最终建议', category: 'technical' };
+    },
+  } });
+  const result = await provider.suggestStream('如何设计缓存？', { language: 'zh' }, { onDelta: (text) => deltas.push(text) });
+  assert.deepEqual(deltas, ['partial coaching']);
+  assert.equal(result.text, '最终建议');
+  assert.equal(result.source, 'remote');
+});
+
 test('pause before first emission resumes with the partial then final sequence', () => {
   const clock = createFakeClock();
   const events = [];

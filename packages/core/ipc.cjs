@@ -42,6 +42,7 @@ const schemas = {
   'capture.get-displays': { required: [], fields: {} },
   'capture.take-screenshot': { required: [], fields: { displayId: 'string' } },
   'capture.ocr-screen': { required: [], fields: {} },
+  'coding.cancel': { required: [], fields: {} },
   'overlay.set-visible': { required: ['visible'], fields: { visible: 'boolean' } },
   'overlay.set-bounds': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
   'capabilities.get': { required: [], fields: { deep: 'boolean' } },

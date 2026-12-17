@@ -32,3 +32,17 @@ test('coding provider passes detection context and normalizes remote answer fiel
   assert.equal(result.source, 'remote');
   assert.equal(result.ok, true);
 });
+
+test('coding provider forwards streaming deltas and normalizes the final answer', async () => {
+  const deltas = [];
+  const provider = createCodingAssistantProvider({ remote: {
+    analyzeStream: async (value) => {
+      value.onDelta('partial');
+      return { summary: 'Streamed answer', code: 'solve();' };
+    },
+  } });
+  const result = await provider.analyzeStream({ text: 'Given an array, return the duplicate. Input and output are defined. Constraints: n <= 100.', onDelta: (text) => deltas.push(text) });
+  assert.deepEqual(deltas, ['partial']);
+  assert.equal(result.summary, 'Streamed answer');
+  assert.equal(result.source, 'remote');
+});

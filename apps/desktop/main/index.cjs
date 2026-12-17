@@ -218,6 +218,7 @@ function createAppDependencies(options = {}) {
     suggestions = explicitSuggestions || createSuggestionProvider({ remote: assistant });
   }
   let suggestionQueue = Promise.resolve();
+  let suggestionAbortController = null;
   const assistantDiagnostics = () => ({ mode: assistant ? 'remote' : 'local', endpointConfigured: Boolean(assistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
   let codingRemote = null;
   let codingAssistantEndpoint = null;
@@ -267,6 +268,7 @@ function createAppDependencies(options = {}) {
   rebuildTranscription();
   function rebuildModelProviders() { rebuildAssistant(); rebuildSuggestions(); rebuildCoding(); rebuildTranscription(); }
   let codingQueue = Promise.resolve();
+  let codingAbortController = null;
   const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
   const transcriptionDiagnostics = () => ({ mode: transcription.getMode?.() || 'demo', endpointConfigured: Boolean(transcription.getEndpoint?.()), remote: transcription.getMode?.() === 'remote-http' });
   const ocrOptions = bundledScreenOcrOptions(options);
@@ -303,10 +305,28 @@ function createAppDependencies(options = {}) {
   const emit = (event) => {
     broadcast(event); persistEvent(event);
     if (event?.type === 'transcript.final') {
-      const result = suggestions.suggest(event.text, { language: event.language, timestamp: event.timestamp });
+      const canStream = typeof suggestions.suggestStream === 'function';
+      if (canStream) suggestionAbortController?.abort();
+      const controller = canStream ? new AbortController() : null;
+      suggestionAbortController = controller;
+      broadcast({ type: 'suggestion.started', timestamp: event.timestamp || clock() });
+      const result = typeof suggestions.suggestStream === 'function'
+        ? suggestions.suggestStream(event.text, { language: event.language, timestamp: event.timestamp }, {
+          signal: controller.signal,
+          onDelta: (text) => broadcast({ type: 'suggestion.delta', text: String(text || ''), timestamp: clock() }),
+        })
+        : suggestions.suggest(event.text, { language: event.language, timestamp: event.timestamp });
       if (result?.then) {
-        suggestionQueue = suggestionQueue.then(() => result).then((suggestion) => publishSuggestion(suggestion, event)).catch(() => {});
-      } else publishSuggestion(result, event);
+        const run = suggestionQueue.then(() => result).then((suggestion) => {
+          if (!controller?.signal.aborted) publishSuggestion(suggestion, event);
+        }).finally(() => {
+          if (suggestionAbortController === controller) suggestionAbortController = null;
+        });
+        suggestionQueue = run.catch(() => {});
+      } else {
+        publishSuggestion(result, event);
+        if (suggestionAbortController === controller) suggestionAbortController = null;
+      }
     }
   };
   const audioMessages = {
@@ -446,6 +466,8 @@ function createAppDependencies(options = {}) {
     if (!['active', 'paused'].includes(session.getSnapshot().state)) { await persistenceQueue; return session.getSnapshot(); }
     stoppingSession = true;
     try {
+      codingAbortController?.abort();
+      suggestionAbortController?.abort();
       audio.stop();
       if (session.getSnapshot().state === 'paused') transcription.resume();
       await transcription.finishAudio?.(); transcription.stop();
@@ -524,16 +546,30 @@ function createAppDependencies(options = {}) {
     const run = codingQueue.then(async () => {
       const startedAt = clock();
       broadcast({ type: 'coding-answer.started', timestamp: startedAt });
+      const controller = new AbortController();
+      codingAbortController = controller;
       try {
-        const answer = await coding.analyze({ text, language, source: 'screen-ocr' });
+        const answer = typeof coding.analyzeStream === 'function'
+          ? await coding.analyzeStream({
+            text,
+            language,
+            source: 'screen-ocr',
+            signal: controller.signal,
+            onDelta: (delta) => broadcast({ type: 'coding-answer.delta', text: String(delta || ''), timestamp: clock() }),
+          })
+          : await coding.analyze({ text, language, source: 'screen-ocr' });
         const normalized = answer?.ok === false ? answer : { ok: true, ...answer };
         const result = { type: 'coding-answer.result', ...normalized, timestamp: clock() };
         broadcast(result);
         return normalized;
       } catch {
-        const failure = { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' };
+        const failure = controller.signal.aborted
+          ? { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled' }
+          : { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' };
         broadcast({ type: 'coding-answer.failed', ...failure, timestamp: clock() });
         return failure;
+      } finally {
+        if (codingAbortController === controller) codingAbortController = null;
       }
     });
     codingQueue = run.catch(() => {});
@@ -604,6 +640,11 @@ function createAppDependencies(options = {}) {
       } catch {
         return { ok: false, error: { code: 'MODEL_SETTINGS_CLEAR_FAILED', message: 'Model settings could not be cleared.' } };
       }
+    },
+    'coding.cancel': () => {
+      if (!codingAbortController) return { ok: true, cancelled: false };
+      codingAbortController.abort();
+      return { ok: true, cancelled: true };
     },
     'session.start': ({ title, language, notes }) => serialize(() => startSession({ title, language, notes })),
     'session.pause': () => serialize(() => {
@@ -692,7 +733,7 @@ function createAppDependencies(options = {}) {
     ipcMain?.handle?.('local-rebuild:invoke', (event, command, payload) => {
       const trusted = Object.values(windows).some((win) => win && win.webContents === event?.sender);
       if (!trusted || event.senderFrame !== event.sender.mainFrame) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
-      const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
+      const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'coding.cancel' || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
       if (dashboardOnlyCommand && (event.sender !== windows.dashboard?.webContents || event.sender.getURL() !== dashboardUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
       return router.dispatch(command, payload, { source: 'renderer', windowId: event.sender.id });
     });

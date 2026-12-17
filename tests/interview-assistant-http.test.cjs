@@ -63,6 +63,25 @@ test('HTTP interview assistant uses Anthropic Messages through the shared model 
   assert.equal(result.text, '先说结论，再讲取舍。');
 });
 
+test('HTTP interview assistant exposes streaming text through the shared model provider', async () => {
+  const encoder = new TextEncoder();
+  const assistant = createHttpInterviewAssistant({
+    endpoint: 'https://api.example.test/v1', protocol: 'anthropic-messages', model: 'claude-test',
+    fetchImpl: async () => new Response(new ReadableStream({
+      start(controller) {
+        const payload = JSON.stringify({ delta: { type: 'text_delta', text: JSON.stringify({ text: '结论' }) } });
+        controller.enqueue(encoder.encode(`event: content_block_delta\ndata: ${payload}\n\n`));
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    }), { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+  });
+  const deltas = [];
+  const result = await assistant.suggestStream({ text: '如何设计缓存？', analysis: { category: 'technical', framework: ['约束'] }, context: { language: 'zh' }, onDelta: (text) => deltas.push(text) });
+  assert.equal(deltas.length, 1);
+  assert.deepEqual(result, { text: '结论' });
+});
+
 test('HTTP interview assistant rejects invalid endpoint configuration', () => {
   assert.throws(() => createHttpInterviewAssistant({ endpoint: 'file:///tmp/assistant' }), /HTTP URL/i);
   assert.throws(() => createHttpInterviewAssistant({ endpoint: 'https://user:pass@example.test/suggest' }), /credentials/i);

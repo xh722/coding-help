@@ -244,6 +244,25 @@ test('main OCR sends recognized coding text to the configured assistant and broa
   assert.equal(events.some((event) => event.png || event.dataUrl || event.screenshot), false);
 });
 
+test('main OCR forwards coding answer deltas and keeps only the final answer as a result event', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const events = [];
+  const deps = createAppDependencies({
+    screen: { getPrimaryDisplay: () => ({ id: 7, bounds: { width: 640, height: 360 } }) },
+    desktopCapturer: { getSources: async () => [{ display_id: '7', thumbnail: { toPNG: () => Buffer.from('png') } }] },
+    screenOcr: { recognize: async () => ({ ok: true, text: 'Given an array, return duplicates. Input output constraints.', language: 'eng', chars: 58 }) },
+    codingAssistant: { analyzeStream: async ({ onDelta }) => { onDelta('{"summary":"'); onDelta('Use a set."}'); return { summary: 'Use a set.', code: 'solve();' }; } },
+    clock: () => 100,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const result = await deps.router.dispatch('capture.ocr-screen', {}, { source: 'renderer', windowId: 1 });
+  assert.equal(result.coding.ok, true);
+  assert.deepEqual(events.filter((event) => event.type.startsWith('coding-answer')).map((event) => event.type), ['coding-answer.started', 'coding-answer.delta', 'coding-answer.delta', 'coding-answer.result']);
+  assert.deepEqual(events.filter((event) => event.type === 'coding-answer.delta').map((event) => event.text), ['{"summary":"', 'Use a set."}']);
+});
+
 test('main OCR keeps the recognized text when the coding assistant fails', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const events = [];

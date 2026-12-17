@@ -58,7 +58,8 @@
       <pre id="screen-ocr-result" class="history-detail" hidden></pre>
       <p id="coding-assistant-mode" class="muted">Coding answer API is not configured; OCR text will still be shown.</p>
       <section id="coding-answer" class="coding-answer" hidden aria-labelledby="coding-answer-heading">
-        <div class="card-heading"><div><p class="eyebrow">CODING ANSWER</p><h3 id="coding-answer-heading">Answer</h3></div><span id="coding-answer-status" class="muted" role="status" aria-live="polite">Waiting</span></div>
+        <div class="card-heading"><div><p class="eyebrow">CODING ANSWER</p><h3 id="coding-answer-heading">Answer</h3></div><div class="actions"><span id="coding-answer-status" class="muted" role="status" aria-live="polite">Waiting</span><button id="coding-answer-cancel" type="button" class="secondary" disabled>Stop generating</button></div></div>
+        <pre id="coding-answer-stream" class="history-detail streaming-answer" hidden></pre>
         <pre id="coding-answer-result" class="history-detail" hidden></pre>
         <p id="coding-answer-summary" class="coding-answer-summary"></p>
         <div class="coding-answer-grid"><div><strong>Approach</strong><ol id="coding-answer-approach" class="coding-answer-list"></ol></div><div><strong>Complexity</strong><p id="coding-answer-complexity" class="muted"></p></div></div>

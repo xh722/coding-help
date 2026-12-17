@@ -92,7 +92,7 @@ function normalizeRemoteSuggestion(result, fallback, analysis) {
 }
 
 function createSuggestionProvider({ remote } = {}) {
-  return {
+  const provider = {
     suggest(text, context = {}) {
       const normalized = normalizeText(text);
       const analysis = analyzeInterviewQuestion(normalized);
@@ -102,7 +102,17 @@ function createSuggestionProvider({ remote } = {}) {
         .then((result) => normalizeRemoteSuggestion(result, fallback, analysis))
         .catch(() => fallback);
     },
+    suggestStream(text, context = {}, { onDelta, signal } = {}) {
+      const normalized = normalizeText(text);
+      const analysis = analyzeInterviewQuestion(normalized);
+      const fallback = buildLocalSuggestion(normalized, analysis);
+      if (!remote?.suggestStream || !normalized) return fallback;
+      return Promise.resolve(remote.suggestStream({ text: normalized, analysis, context, onDelta, signal }))
+        .then((result) => normalizeRemoteSuggestion(result, fallback, analysis))
+        .catch(() => fallback);
+    },
   };
+  return provider;
 }
 
 module.exports = { analyzeInterviewQuestion, createSuggestionProvider, normalizeText };

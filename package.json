@@ -1,12 +1,13 @@
 {
   "name": "interviewcoder-local-rebuild",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "main": "apps/desktop/main/index.cjs",
   "scripts": {
     "test": "node --test tests/**/*.test.cjs",
     "test:model-provider": "node --test tests/model-provider.test.cjs tests/model-onboarding-ui.test.cjs",
     "test:model-protocol": "node --test tests/model-provider.test.cjs tests/model-settings.test.cjs tests/coding-assistant-http.test.cjs tests/interview-assistant-http.test.cjs tests/model-onboarding-ui.test.cjs tests/electron-contract.test.cjs tests/ipc.test.cjs",
+    "test:model-streaming": "node --test tests/model-provider.test.cjs tests/coding-assistant-http.test.cjs tests/coding-assistant.test.cjs tests/interview-assistant-http.test.cjs tests/providers.test.cjs tests/electron-contract.test.cjs tests/ipc.test.cjs tests/renderer-static.test.cjs",
     "check": "node tools/check-js.cjs",
     "start": "electron .",
     "start:asr": "node tools/start-asr-desktop.cjs",

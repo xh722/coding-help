@@ -11,7 +11,7 @@
 ## 模型能力路线
 
 - [x] **多协议模型 provider**：统一连接测试和文本回答请求，支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages；保留旧自定义 JSON endpoint 兼容路径。
-- [ ] **流式模型回答**：在不把 partial 写入会话历史的前提下，为面试教练和屏幕 Coding 答案增加增量显示、取消和超时清理。
+- [x] **流式模型回答**：在不把 partial 写入会话历史的前提下，为面试教练和屏幕 Coding 答案增加增量显示、取消和超时清理；三种模型协议支持 SSE，旧 JSON endpoint 自动回退。
 - [ ] **本地知识库检索**：允许用户导入脱敏的面经/项目资料，在请求前做本地检索和上下文裁剪，不上传未选择的文件。
 
 ## 后续执行清单（按顺序）

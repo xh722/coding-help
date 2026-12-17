@@ -8,6 +8,16 @@ function successResponse(value = { id: 'probe-1', choices: [{ message: { content
   return new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } });
 }
 
+function streamResponse(chunks, contentType = 'text/event-stream') {
+  const encoder = new TextEncoder();
+  return new Response(new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  }), { status: 200, headers: { 'content-type': contentType } });
+}
+
 test('model provider probes an OpenAI-compatible v1 endpoint without persisting or exposing secrets', async () => {
   let request;
   const provider = createModelProvider({
@@ -22,7 +32,7 @@ test('model provider probes an OpenAI-compatible v1 endpoint without persisting 
 
   assert.equal(provider.kind, 'model-provider');
   assert.equal(provider.protocol, 'openai-chat');
-  assert.deepEqual(provider.capabilities, { chat: true, vision: false, audio: false, streaming: false });
+  assert.deepEqual(provider.capabilities, { chat: true, vision: false, audio: false, streaming: true });
   const result = await provider.testConnection();
 
   assert.equal(result.ok, true);
@@ -170,4 +180,65 @@ test('model provider completes and normalizes text for all supported protocols',
 
 test('model provider rejects unsupported explicit protocols without making a request', () => {
   assert.throws(() => createModelProvider({ endpoint: 'https://api.example.test/v1', protocol: 'gemini', model: 'model' }), /protocol/i);
+});
+
+test('model provider streams OpenAI Chat deltas and returns a normalized final answer', async () => {
+  const deltas = [];
+  let request;
+  const provider = createModelProvider({
+    endpoint: 'https://api.example.test/v1', model: 'chat-model',
+    fetchImpl: async (url, options) => {
+      request = { url: String(url), body: JSON.parse(options.body) };
+      return streamResponse([
+        'data: {"choices":[{"delta":{"content":"first "}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+    },
+  });
+
+  const result = await provider.stream({ messages: [{ role: 'user', content: 'Explain.' }], onDelta: (text) => deltas.push(text) });
+
+  assert.equal(request.url, 'https://api.example.test/v1/chat/completions');
+  assert.equal(request.body.stream, true);
+  assert.deepEqual(deltas, ['first ', 'answer']);
+  assert.deepEqual(result, { ok: true, text: 'first answer', protocol: 'openai-chat', model: 'chat-model' });
+});
+
+test('model provider parses OpenAI Responses and Anthropic Messages SSE events', async (t) => {
+  const cases = [
+    {
+      protocol: 'openai-responses', endpoint: 'https://api.example.test/v1',
+      chunks: ['event: response.output_text.delta\ndata: {"delta":"response "}\n\n', 'event: response.output_text.delta\ndata: {"delta":"answer"}\n\n'],
+      expected: 'response answer',
+    },
+    {
+      protocol: 'anthropic-messages', endpoint: 'https://api.example.test/v1',
+      chunks: ['event: content_block_delta\ndata: {"delta":{"type":"text_delta","text":"anthropic "}}\n\n', 'event: content_block_delta\ndata: {"delta":{"type":"text_delta","text":"answer"}}\n\n'],
+      expected: 'anthropic answer',
+    },
+  ];
+  for (const item of cases) {
+    await t.test(item.protocol, async () => {
+      const provider = createModelProvider({ endpoint: item.endpoint, protocol: item.protocol, model: 'model', fetchImpl: async () => streamResponse(item.chunks) });
+      const result = await provider.stream({ messages: [{ role: 'user', content: 'Explain.' }] });
+      assert.deepEqual(result, { ok: true, text: item.expected, protocol: item.protocol, model: 'model' });
+    });
+  }
+});
+
+test('model provider accepts a non-streaming JSON fallback when a proxy ignores stream mode', async () => {
+  let request;
+  const provider = createModelProvider({
+    endpoint: 'https://api.example.test/v1', model: 'model',
+    fetchImpl: async (_url, options) => {
+      request = JSON.parse(options.body);
+      return successResponse({ choices: [{ message: { content: 'fallback answer' } }] });
+    },
+  });
+  const deltas = [];
+  const result = await provider.stream({ messages: [{ role: 'user', content: 'Explain.' }], onDelta: (text) => deltas.push(text) });
+  assert.equal(request.stream, true);
+  assert.deepEqual(deltas, ['fallback answer']);
+  assert.equal(result.text, 'fallback answer');
 });

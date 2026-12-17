@@ -44,7 +44,7 @@ function normalizeRemoteResult(value, detection) {
 }
 
 function createCodingAssistantProvider({ remote } = {}) {
-  return {
+  const provider = {
     analyze({ text, language, source = 'screen-ocr' } = {}) {
       const problemText = normalizeProblemText(text);
       const detection = detectCodingProblem(problemText);
@@ -54,7 +54,17 @@ function createCodingAssistantProvider({ remote } = {}) {
         .then((result) => normalizeRemoteResult(result, detection))
         .catch(() => ({ ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable', detection }));
     },
+    analyzeStream({ text, language, source = 'screen-ocr', onDelta, signal } = {}) {
+      const problemText = normalizeProblemText(text);
+      const detection = detectCodingProblem(problemText);
+      if (typeof remote?.analyzeStream !== 'function') return provider.analyze({ text: problemText, language, source });
+      if (!problemText) return localResult(problemText, detection, 'local');
+      return Promise.resolve(remote.analyzeStream({ text: problemText, language, source, detection, onDelta, signal }))
+        .then((result) => normalizeRemoteResult(result, detection))
+        .catch(() => ({ ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable', detection }));
+    },
   };
+  return provider;
 }
 
 module.exports = { MAX_PROBLEM_CHARS, createCodingAssistantProvider, detectCodingProblem, normalizeProblemText };

@@ -82,6 +82,24 @@ test('coding assistant uses OpenAI Responses through the shared model provider',
   assert.equal(result.summary, 'Use a monotonic stack.');
 });
 
+test('coding assistant exposes structured completion streaming through the shared model provider', async () => {
+  const encoder = new TextEncoder();
+  const assistant = createHttpCodingAssistant({
+    endpoint: 'https://api.example.test/v1', protocol: 'openai-chat', model: 'coding-model',
+    fetchImpl: async () => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"{\\"summary\\":\\"Use a set.\\",\\"code\\":\\"solve();\\"}"}}]}\n\n'));
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    }), { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+  });
+  const deltas = [];
+  const result = await assistant.analyzeStream({ text: 'Find a duplicate.', onDelta: (text) => deltas.push(text) });
+  assert.equal(deltas.length, 1);
+  assert.deepEqual(result, { summary: 'Use a set.', code: 'solve();' });
+});
+
 test('coding assistant rejects invalid endpoints and empty prompts', async () => {
   assert.throws(() => createHttpCodingAssistant({ endpoint: 'file:///tmp/coding' }), /HTTP URL/i);
   assert.throws(() => createHttpCodingAssistant({ endpoint: 'https://user:pass@example.test/coding' }), /credentials/i);

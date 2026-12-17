@@ -32,8 +32,8 @@ OpenAI API key 放在 `Authorization: Bearer ...`，Anthropic API key 放在 `x-
 
 1. 在 Dashboard 点击 `Recognize & solve`，或使用 `Control+Shift+O` / `Command+Shift+O`。
 2. 主进程只捕获主显示器缩略图，并在本机通过 Tesseract 做 OCR。
-3. 识别出的文本会先做长度和空白归一化，再发送到 Coding assistant endpoint。
-4. Dashboard 展示题意总结、解题步骤、代码、复杂度、边界条件和追问；Overlay 只展示摘要。
+3. 识别出的文本会先做长度和空白归一化，再发送到 Coding assistant endpoint；支持的三种模型协议会以 SSE 增量返回，旧 JSON endpoint 自动回退一次性请求。
+4. Dashboard 先显示生成中的文本，再展示题意总结、解题步骤、代码、复杂度、边界条件和追问；Overlay 只展示摘要。
 
 没有配置模型 API 时仍可使用屏幕 OCR，但不会生成答案。模型超时、网络失败或返回空内容时，OCR 文本仍保留在 Dashboard，当前请求不会影响音频会话。
 

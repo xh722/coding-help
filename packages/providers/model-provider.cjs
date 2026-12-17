@@ -1,6 +1,7 @@
 'use strict';
 
 const DEFAULT_TIMEOUT_MS = 15000;
+const MAX_STREAM_TEXT_LENGTH = 200000;
 const PROBE_MESSAGE = 'Reply with OK only.';
 const ANTHROPIC_VERSION = '2023-06-01';
 const MODEL_PROTOCOLS = Object.freeze(['auto', 'openai-chat', 'openai-responses', 'anthropic-messages']);
@@ -67,7 +68,7 @@ function inputContent(content) {
   return [{ type: 'input_text', text: String(content ?? '') }];
 }
 
-function buildMessagesBody(protocol, { model, messages, system, maxTokens, temperature }) {
+function buildMessagesBody(protocol, { model, messages, system, maxTokens, temperature, stream = false }) {
   const normalizedMessages = Array.isArray(messages) ? messages.map((message) => ({ role: String(message?.role || 'user'), content: message?.content ?? '' })) : [];
   if (protocol === 'openai-responses') {
     return {
@@ -76,6 +77,7 @@ function buildMessagesBody(protocol, { model, messages, system, maxTokens, tempe
       input: normalizedMessages.map((message) => ({ role: message.role, content: inputContent(message.content) })),
       max_output_tokens: maxTokens,
       ...(Number.isFinite(temperature) ? { temperature } : {}),
+      ...(stream ? { stream: true } : {}),
     };
   }
   if (protocol === 'anthropic-messages') {
@@ -85,6 +87,7 @@ function buildMessagesBody(protocol, { model, messages, system, maxTokens, tempe
       messages: normalizedMessages,
       max_tokens: maxTokens,
       ...(Number.isFinite(temperature) ? { temperature } : {}),
+      ...(stream ? { stream: true } : {}),
     };
   }
   return {
@@ -92,18 +95,91 @@ function buildMessagesBody(protocol, { model, messages, system, maxTokens, tempe
     messages: normalizedMessages,
     max_tokens: maxTokens,
     ...(Number.isFinite(temperature) ? { temperature } : {}),
+    ...(stream ? { stream: true } : {}),
   };
 }
 
-function buildRequest(protocol, { apiKey, model, messages, system, maxTokens, temperature }) {
-  const headers = { accept: 'application/json', 'content-type': 'application/json' };
+function buildRequest(protocol, { apiKey, model, messages, system, maxTokens, temperature, stream = false }) {
+  const headers = { accept: stream ? 'text/event-stream, application/json' : 'application/json', 'content-type': 'application/json' };
   if (protocol === 'anthropic-messages') {
     if (apiKey) headers['x-api-key'] = apiKey;
     headers['anthropic-version'] = ANTHROPIC_VERSION;
   } else if (apiKey) {
     headers.authorization = `Bearer ${apiKey}`;
   }
-  return { method: 'POST', redirect: 'error', headers, body: JSON.stringify(buildMessagesBody(protocol, { model, messages, system, maxTokens, temperature })) };
+  return { method: 'POST', redirect: 'error', headers, body: JSON.stringify(buildMessagesBody(protocol, { model, messages, system, maxTokens, temperature, stream })) };
+}
+
+function streamTextFromEvent(protocol, eventType, value) {
+  if (!value || typeof value !== 'object') return '';
+  const type = eventType || value.type || '';
+  if (protocol === 'openai-responses') {
+    return type === 'response.output_text.delta' || typeof value.delta === 'string' ? value.delta : '';
+  }
+  if (protocol === 'anthropic-messages') {
+    return type === 'content_block_delta' && value.delta?.type === 'text_delta' ? value.delta.text : '';
+  }
+  const content = value.choices?.[0]?.delta?.content ?? value.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((part) => String(part?.text ?? part?.content ?? '')).join('');
+  return '';
+}
+
+function parseSseEvent(block) {
+  let eventType = '';
+  const data = [];
+  for (const line of block.split(/\r?\n/u)) {
+    if (line.startsWith('event:')) eventType = line.slice(6).trim();
+    if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+  }
+  if (!data.length) return null;
+  const payload = data.join('\n').trim();
+  if (payload === '[DONE]') return { done: true };
+  try { return { eventType, value: JSON.parse(payload) }; } catch { return null; }
+}
+
+async function readStreamResponse(response, protocol, onDelta) {
+  const contentType = String(response?.headers?.get?.('content-type') || '').toLowerCase();
+  if (!contentType.includes('text/event-stream') || typeof response?.body?.getReader !== 'function') {
+    let value;
+    try { value = await response.json(); } catch { return { ok: false, code: 'MODEL_RESPONSE_INVALID', message: 'Model returned an invalid response.' }; }
+    const text = textFromValue(protocol, value);
+    if (!text) return { ok: false, code: 'MODEL_RESPONSE_INVALID', message: 'Model returned an empty response.' };
+    onDelta?.(text);
+    return { ok: true, text };
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffered = '';
+  let text = '';
+  let finished = false;
+  const consumeBlock = (block) => {
+    const parsed = parseSseEvent(block);
+    if (!parsed) return;
+    if (parsed.done) { finished = true; return; }
+    const delta = streamTextFromEvent(protocol, parsed.eventType, parsed.value);
+    if (!delta) return;
+    text += delta;
+    if (text.length > MAX_STREAM_TEXT_LENGTH) throw Object.assign(new Error('Model response is too large.'), { code: 'MODEL_RESPONSE_INVALID' });
+    onDelta?.(delta);
+  };
+  while (!finished) {
+    const next = await reader.read();
+    if (next.done) break;
+    buffered += decoder.decode(next.value, { stream: true });
+    let separator;
+    while ((separator = buffered.search(/\r?\n\r?\n/u)) >= 0) {
+      const block = buffered.slice(0, separator);
+      buffered = buffered.slice(separator).replace(/^\r?\n\r?\n/u, '');
+      consumeBlock(block);
+      if (finished) break;
+    }
+  }
+  buffered += decoder.decode();
+  if (!finished && buffered.trim()) consumeBlock(buffered);
+  if (!text) return { ok: false, code: 'MODEL_RESPONSE_INVALID', message: 'Model returned an empty response.' };
+  return { ok: true, text };
 }
 
 function textFromValue(protocol, value) {
@@ -173,10 +249,34 @@ function createModelProvider({ endpoint, apiKey = '', model = '', protocol = 'au
     }
   }
 
+  async function stream({ messages, system, maxTokens = 2048, temperature = 0.2, signal, onDelta } = {}) {
+    if (!normalizedModel) return { ok: false, code: 'MODEL_REQUIRED', message: 'Model name is required.' };
+    if (!resolved.protocol || !resolved.url) return invalidResult('Use a supported model endpoint or a /v1 base URL.');
+    const controller = new AbortController();
+    let timedOut = false;
+    const abortFromCaller = () => controller.abort(signal?.reason);
+    if (signal?.aborted) abortFromCaller();
+    else signal?.addEventListener?.('abort', abortFromCaller, { once: true });
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+    try {
+      const response = await fetchImpl(resolved.url, { ...buildRequest(resolved.protocol, { apiKey: normalizedApiKey, model: normalizedModel, messages, system, maxTokens, temperature, stream: true }), signal: controller.signal });
+      if (!response?.ok) return resultForStatus(Number(response?.status) || 0);
+      const result = await readStreamResponse(response, resolved.protocol, onDelta);
+      return result.ok ? { ...result, protocol: resolved.protocol, model: normalizedModel } : result;
+    } catch (error) {
+      if (error?.code === 'MODEL_RESPONSE_INVALID') return { ok: false, code: error.code, message: 'Model returned an invalid response.' };
+      if (timedOut || error?.name === 'AbortError') return { ok: false, code: 'MODEL_TIMEOUT', message: 'Model connection timed out.' };
+      return { ok: false, code: 'MODEL_PROVIDER_UNAVAILABLE', message: 'Model provider could not be reached.' };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', abortFromCaller);
+    }
+  }
+
   return {
     kind: 'model-provider',
     protocol: resolved.protocol,
-    capabilities: { chat: true, vision: false, audio: false, streaming: false },
+    capabilities: { chat: true, vision: false, audio: false, streaming: true },
     async testConnection() {
       const result = await send({ messages: [{ role: 'user', content: PROBE_MESSAGE }], maxTokens: 1, temperature: 0 });
       if (!result.ok) return result;
@@ -190,12 +290,14 @@ function createModelProvider({ endpoint, apiKey = '', model = '', protocol = 'au
       if (!text) return { ok: false, code: 'MODEL_RESPONSE_INVALID', message: 'Model returned an empty response.' };
       return { ok: true, text, protocol: resolved.protocol, model: normalizedModel };
     },
+    stream,
   };
 }
 
 module.exports = {
   ANTHROPIC_VERSION,
   DEFAULT_TIMEOUT_MS,
+  MAX_STREAM_TEXT_LENGTH,
   MODEL_PROTOCOLS,
   buildMessagesBody,
   createModelProvider,
