@@ -83,4 +83,4 @@
 - [x] **Step 2: Add a focused script** for the provider/onboarding test set.
 - [x] **Step 3: Run `npm test`, `npm run check`, `git diff --check`, and the Linux bundle/package checks.**
 - [x] **Step 4: Exercise the real Electron smoke flow** where a display service is available; current environment has no `DISPLAY`, so the smoke command reported `NOT VERIFIED` without starting Electron.
-- [ ] **Step 5: Bump the application version to `0.2.0`, commit, push `main`, tag `v0.2.0`, and verify the release workflow.
+- [x] **Step 5: Bump the application version to `0.2.0`, commit, push `main`, tag `v0.2.0`, and verify the release workflow.** Superseded by the `v0.3.0` multi-protocol release.
