@@ -2,6 +2,8 @@
 
 面试教练接在 `transcript.final` 事件之后，不改变录音、ASR、会话历史和 Overlay 的生命周期。
 
+Dashboard 也支持在 `Interview coach` 卡片中手动粘贴问题。该入口不启动音频，复用同一套本地规则、知识库上下文和模型 provider，并支持流式建议与取消。
+
 ## 本地规则
 
 没有配置模型 API 时，`packages/providers/suggestions.cjs` 使用本地规则识别：

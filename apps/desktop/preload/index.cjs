@@ -8,6 +8,7 @@ const SCHEMAS = Object.freeze({
   'session.start': { required: ['title'], fields: { title: 'string', language: 'string', notes: 'string' } },
   'session.pause': { required: [], fields: {} }, 'session.resume': { required: [], fields: {} }, 'session.stop': { required: [], fields: {} }, 'session.get-current': { required: [], fields: {} }, 'session.list': { required: [], fields: {} }, 'session.delete': { required: ['id'], fields: { id: 'string' } }, 'session.export': { required: [], fields: {} }, 'session.import': { required: [], fields: {} },
   'knowledge.list': { required: [], fields: {} }, 'knowledge.import': { required: [], fields: {} }, 'knowledge.delete': { required: ['id'], fields: { id: 'string' } }, 'knowledge.search': { required: ['query'], fields: { query: 'string', limit: 'number' } }, 'knowledge.get-settings': { required: [], fields: {} }, 'knowledge.set-enabled': { required: ['enabled'], fields: { enabled: 'boolean' } },
+  'interview.suggest': { required: ['text'], fields: { text: 'string', language: 'string' } }, 'suggestion.cancel': { required: [], fields: {} },
   'capture.get-displays': { required: [], fields: {} }, 'capture.take-screenshot': { required: [], fields: { displayId: 'string' } }, 'capture.ocr-screen': { required: [], fields: {} },
   'coding.cancel': { required: [], fields: {} },
   'audio.select-file': { required: [], fields: {} }, 'audio.use-demo': { required: [], fields: {} }, 'audio.get-status': { required: [], fields: {} },
@@ -33,6 +34,7 @@ function validateCommand(name, payload) {
   for (const key of schema.required) if (!Object.prototype.hasOwnProperty.call(payload, key)) return { ok: false, error: `Missing required field: ${key}` };
   if (name === 'knowledge.search' && !payload.query.trim()) return { ok: false, error: 'query must not be empty' };
   if (name === 'knowledge.delete' && !payload.id.trim()) return { ok: false, error: 'id must not be empty' };
+  if (name === 'interview.suggest' && (!payload.text.trim() || payload.text.length > 8000)) return { ok: false, error: 'text must contain 1 to 8000 characters' };
   return { ok: true, value: { ...payload } };
 }
 

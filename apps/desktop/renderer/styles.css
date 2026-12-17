@@ -31,6 +31,9 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; background: #78a6ff;
 .knowledge-list li.empty { display: block; }
 .knowledge-list li span { color: #8996aa; overflow-wrap: anywhere; }
 .knowledge-delete { padding: 5px 9px; font-size: 11px; }
+.manual-interview { margin: 14px 0; padding-bottom: 14px; border-bottom: 1px solid #293246; }
+.manual-interview textarea { width: 100%; min-height: 74px; resize: vertical; }
+.manual-interview .actions { margin-top: 9px; }
 .audio-input p { margin-top: 8px; line-height: 1.5; }
 .audio-input .toolbar { border: none; padding-top: 0; }
 #microphone-controls { margin-top: 12px; }

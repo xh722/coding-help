@@ -335,35 +335,39 @@ function createAppDependencies(options = {}) {
   }
   function publishSuggestion(result, sourceEvent) {
     if (!result?.text) return;
-    emit({ type: 'suggestion', ...result, timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.demo ? { demo: true } : {}) });
+    emit({ type: 'suggestion', ...result, timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.demo ? { demo: true } : {}), ...(sourceEvent.manual ? { manual: true } : {}) });
+  }
+  function requestSuggestion(text, context = {}, sourceEvent = {}) {
+    const canStream = typeof suggestions.suggestStream === 'function';
+    if (canStream) suggestionAbortController?.abort();
+    const controller = canStream ? new AbortController() : null;
+    suggestionAbortController = controller;
+    const selectedKnowledge = knowledgeContext(text);
+    const suggestionContext = { ...context, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) };
+    broadcast({ type: 'suggestion.started', timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.manual ? { source: 'manual' } : {}) });
+    const result = canStream
+      ? suggestions.suggestStream(text, suggestionContext, {
+        signal: controller.signal,
+        onDelta: (value) => broadcast({ type: 'suggestion.delta', text: String(value || ''), timestamp: clock() }),
+      })
+      : suggestions.suggest(text, suggestionContext);
+    if (result?.then) {
+      const run = suggestionQueue.then(() => result).then((suggestion) => {
+        if (!controller?.signal.aborted) publishSuggestion(suggestion, sourceEvent);
+      }).finally(() => {
+        if (suggestionAbortController === controller) suggestionAbortController = null;
+      });
+      suggestionQueue = run.catch(() => {});
+      return run;
+    }
+    if (!controller?.signal.aborted) publishSuggestion(result, sourceEvent);
+    if (suggestionAbortController === controller) suggestionAbortController = null;
+    return result;
   }
   const emit = (event) => {
     broadcast(event); persistEvent(event);
     if (event?.type === 'transcript.final') {
-      const canStream = typeof suggestions.suggestStream === 'function';
-      if (canStream) suggestionAbortController?.abort();
-      const controller = canStream ? new AbortController() : null;
-      suggestionAbortController = controller;
-      broadcast({ type: 'suggestion.started', timestamp: event.timestamp || clock() });
-      const selectedKnowledge = knowledgeContext(event.text);
-      const suggestionContext = { language: event.language, timestamp: event.timestamp, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) };
-      const result = typeof suggestions.suggestStream === 'function'
-        ? suggestions.suggestStream(event.text, suggestionContext, {
-          signal: controller.signal,
-          onDelta: (text) => broadcast({ type: 'suggestion.delta', text: String(text || ''), timestamp: clock() }),
-        })
-        : suggestions.suggest(event.text, suggestionContext);
-      if (result?.then) {
-        const run = suggestionQueue.then(() => result).then((suggestion) => {
-          if (!controller?.signal.aborted) publishSuggestion(suggestion, event);
-        }).finally(() => {
-          if (suggestionAbortController === controller) suggestionAbortController = null;
-        });
-        suggestionQueue = run.catch(() => {});
-      } else {
-        publishSuggestion(result, event);
-        if (suggestionAbortController === controller) suggestionAbortController = null;
-      }
+      requestSuggestion(event.text, { language: event.language, timestamp: event.timestamp }, event);
     }
   };
   const audioMessages = {
@@ -694,6 +698,15 @@ function createAppDependencies(options = {}) {
     'knowledge.search': ({ query, limit }) => ({ ok: true, results: knowledge.search(query, { limit }) }),
     'knowledge.get-settings': () => ({ ok: true, settings: knowledge.getSettings() }),
     'knowledge.set-enabled': ({ enabled }) => ({ ok: true, settings: knowledge.setEnabled(enabled) }),
+    'interview.suggest': ({ text, language }) => {
+      requestSuggestion(text.trim(), { language }, { timestamp: clock(), manual: true });
+      return { ok: true, started: true };
+    },
+    'suggestion.cancel': () => {
+      if (!suggestionAbortController) return { ok: true, cancelled: false };
+      suggestionAbortController.abort();
+      return { ok: true, cancelled: true };
+    },
     'session.start': ({ title, language, notes }) => serialize(() => startSession({ title, language, notes })),
     'session.pause': () => serialize(() => {
       if (session.getSnapshot().state !== 'active') return session.getSnapshot();

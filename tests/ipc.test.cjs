@@ -10,6 +10,7 @@ test('allowlist contains every renderer command', () => {
     'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
     'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
     'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
+    'interview.suggest', 'suggestion.cancel',
     'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
     'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
@@ -51,6 +52,13 @@ test('knowledge commands validate safe bounded payloads', () => {
   assert.equal(validateCommand('knowledge.search', { query: '' }).ok, false);
   assert.equal(validateCommand('knowledge.set-enabled', { enabled: true }).ok, true);
   assert.equal(validateCommand('knowledge.set-enabled', { enabled: 'yes' }).ok, false);
+});
+
+test('manual interview commands validate question text and language', () => {
+  assert.equal(validateCommand('interview.suggest', { text: 'How do you debug a production incident?' }).ok, true);
+  assert.equal(validateCommand('interview.suggest', { text: '  ' }).ok, false);
+  assert.equal(validateCommand('interview.suggest', { text: 'Question', language: 'en' }).ok, true);
+  assert.equal(validateCommand('suggestion.cancel', {}).ok, true);
 });
 
 test('dispatch validates and passes a safe context to the handler', async () => {

@@ -83,6 +83,30 @@ test('main knowledge handlers import, search, toggle, and delete without exposin
   assert.deepEqual(deleted.documents, []);
 });
 
+test('main manual interview command streams a suggestion and supports cancellation', async (t) => {
+  const events = [];
+  let resolveSuggestion;
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    suggestions: {
+      suggestStream: async (text, context, options) => {
+        events.push({ type: 'request', text, context });
+        options.onDelta('draft');
+        await new Promise((resolve) => { resolveSuggestion = resolve; });
+        return { text: 'final coaching', source: 'remote' };
+      },
+    },
+  });
+  t.after(() => deps.shutdown());
+  const context = { source: 'renderer', windowId: 1 };
+  const started = await deps.router.dispatch('interview.suggest', { text: 'How do you debug a production incident?', language: 'en' }, context);
+  assert.deepEqual(started, { ok: true, started: true });
+  assert.deepEqual(events[0], { type: 'request', text: 'How do you debug a production incident?', context: { language: 'en' } });
+  const cancelled = await deps.router.dispatch('suggestion.cancel', {}, context);
+  assert.deepEqual(cancelled, { ok: true, cancelled: true });
+  resolveSuggestion();
+  await deps.flushSessionEvents();
+});
+
 test('IPC command allowlist is mirrored by preload validation', async () => {
   const fake = fakeBridge();
   const api = preload.installBridge(fake);

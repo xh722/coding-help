@@ -5,6 +5,7 @@ const COMMANDS = Object.freeze([
   'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
   'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
   'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
+  'interview.suggest', 'suggestion.cancel',
   'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
   'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
@@ -34,6 +35,8 @@ const schemas = {
   'knowledge.search': { required: ['query'], fields: { query: 'string', limit: 'number' } },
   'knowledge.get-settings': { required: [], fields: {} },
   'knowledge.set-enabled': { required: ['enabled'], fields: { enabled: 'boolean' } },
+  'interview.suggest': { required: ['text'], fields: { text: 'string', language: 'string' } },
+  'suggestion.cancel': { required: [], fields: {} },
   'audio.select-file': { required: [], fields: {} },
   'audio.use-demo': { required: [], fields: {} },
   'audio.get-status': { required: [], fields: {} },
@@ -88,6 +91,7 @@ function validateCommand(name, payload) {
   }
   if (name === 'knowledge.search' && !payload.query.trim()) return { ok: false, error: 'query must not be empty' };
   if (name === 'knowledge.delete' && !payload.id.trim()) return { ok: false, error: 'id must not be empty' };
+  if (name === 'interview.suggest' && (!payload.text.trim() || payload.text.length > 8000)) return { ok: false, error: 'text must contain 1 to 8000 characters' };
   return { ok: true, value: { ...payload } };
 }
 
