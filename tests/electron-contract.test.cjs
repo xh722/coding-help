@@ -186,6 +186,27 @@ test('main composes transcription events and enforces secure windows', async (t)
   assert.deepEqual(created[0].options.webPreferences, { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: require('node:path').join(require('node:path').dirname(__dirname), 'apps/desktop/preload/index.cjs') });
 });
 
+test('main imports PDF knowledge through the cross-platform text extractor', async (t) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-pdf-'));
+  const pdfPath = path.join(directory, 'interview-prep.pdf');
+  fs.writeFileSync(pdfPath, Buffer.from('%PDF-1.4\n1 0 obj\n<< /Length 44 >>\nstream\nBT\n(Use idempotency keys) Tj\nET\nendstream\nendobj\n%%EOF\n'));
+  let dialogOptions;
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    electron: { dialog: { showOpenDialog: async (options) => { dialogOptions = options; return { canceled: false, filePaths: [pdfPath] }; } } },
+  });
+  t.after(async () => { await deps.shutdown(); fs.rmSync(directory, { recursive: true, force: true }); });
+
+  const imported = await deps.handlers['knowledge.import']();
+
+  assert.equal(imported.ok, true);
+  assert.deepEqual(imported.documents.map((document) => document.sourceName), ['interview-prep.pdf']);
+  assert.equal(deps.knowledge.search('idempotency keys')[0].sourceName, 'interview-prep.pdf');
+  assert.deepEqual(dialogOptions.filters[0].extensions, ['md', 'markdown', 'txt', 'json', 'pdf']);
+});
+
 test('main waits for an async model suggestion before stopping the session', async (t) => {
   const events = [];
   const provider = { start(options) { this.emit = options.emit; }, pause() {}, resume() {}, stop() {} };

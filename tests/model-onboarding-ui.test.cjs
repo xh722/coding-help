@@ -25,3 +25,13 @@ test('model onboarding exposes an accessible connection test flow', () => {
   assert.match(app, /protocol: \$\('\s*model-protocol/);
   assert.match(styles, /model-connection-status/);
 });
+
+test('first-run setup explains the demo account and readiness checklist', () => {
+  assert.match(html, /local-dev@example\.com/);
+  assert.match(html, /local-dev-password/);
+  assert.match(html, /id="setup-guide"/);
+  assert.match(html, /id="setup-guide-list"/);
+  assert.match(app, /renderSetupGuide/);
+  assert.match(app, /setup-guide-list/);
+  assert.match(styles, /setup-guide/);
+});

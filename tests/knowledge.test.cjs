@@ -67,7 +67,15 @@ test('knowledge context is bounded, opt-in, and deletes documents atomically', (
 
 test('knowledge store rejects unsupported, empty, and oversized documents', () => {
   const store = createKnowledgeStore(null);
-  assert.throws(() => store.importDocument({ sourceName: 'notes.pdf', text: 'not supported' }), /supported/i);
+  assert.throws(() => store.importDocument({ sourceName: 'notes.docx', text: 'not supported' }), /supported/i);
   assert.throws(() => store.importDocument({ sourceName: 'notes.md', text: '   ' }), /empty/i);
   assert.throws(() => store.importDocument({ sourceName: 'notes.md', text: 'x'.repeat(200001) }), /large|long/i);
+});
+
+test('knowledge store accepts text extracted from a PDF and preserves the PDF source name', () => {
+  const store = createKnowledgeStore(null, { clock: () => 1700000000000 });
+  const imported = store.importDocument({ sourceName: 'interview-prep.pdf', text: 'Use idempotency keys for retry-safe writes.' });
+
+  assert.equal(imported.sourceName, 'interview-prep.pdf');
+  assert.equal(store.search('idempotency keys')[0].sourceName, 'interview-prep.pdf');
 });

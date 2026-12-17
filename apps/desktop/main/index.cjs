@@ -31,6 +31,7 @@ const { buildReport: buildCapabilityReport } = require('../../../tools/local-cap
 const { inspectEnvironment: inspectOcrEnvironment } = require('../../../tools/screen-ocr-preflight.cjs');
 const { runVerification: verifyOcr } = require('../../../tools/screen-ocr-verify.cjs');
 const { buildAsrDiagnostics } = require('../../../packages/core/asr-diagnostics.cjs');
+const { DEFAULT_MAX_PDF_BYTES, extractPdfText } = require('../../../packages/core/pdf-text.cjs');
 
 const DEFAULT_VERSION = '0.1.0';
 function bundledScreenOcrOptions(options = {}) {
@@ -151,20 +152,24 @@ function createAppDependencies(options = {}) {
     try {
       selection = await electron.dialog.showOpenDialog({
         properties: ['openFile'],
-        filters: [{ name: 'Knowledge documents', extensions: ['md', 'markdown', 'txt', 'json'] }],
+        filters: [{ name: 'Knowledge documents', extensions: ['md', 'markdown', 'txt', 'json', 'pdf'] }],
       });
     } catch { return { ok: false, error: { code: 'KNOWLEDGE_IMPORT_FAILED', message: 'Knowledge document could not be selected.' } }; }
     if (selection?.canceled || !selection?.filePaths?.[0]) return { ...knowledgeSnapshot(), canceled: true };
     const selectedPath = selection.filePaths[0];
     try {
       const stats = fs.statSync(selectedPath);
-      if (!stats.isFile() || stats.size > MAX_DOCUMENT_CHARS * 4) throw new Error('too large');
-      const text = fs.readFileSync(selectedPath, 'utf8');
+      const extension = path.extname(selectedPath).toLowerCase();
+      const maxBytes = extension === '.pdf' ? DEFAULT_MAX_PDF_BYTES : MAX_DOCUMENT_CHARS * 4;
+      if (!stats.isFile() || stats.size > maxBytes) throw new Error('too large');
+      const source = fs.readFileSync(selectedPath);
+      const text = extension === '.pdf' ? extractPdfText(source, { maxTextChars: MAX_DOCUMENT_CHARS }) : source.toString('utf8');
       knowledge.importDocument({ sourceName: path.basename(selectedPath), text });
       return knowledgeSnapshot();
     } catch (error) {
-      const code = /too large/i.test(error?.message || '') ? 'KNOWLEDGE_DOCUMENT_TOO_LARGE' : 'KNOWLEDGE_IMPORT_FAILED';
-      const message = code === 'KNOWLEDGE_DOCUMENT_TOO_LARGE' ? 'Knowledge document is too large.' : 'Knowledge document could not be imported.';
+      const rawMessage = String(error?.message || '');
+      const code = /too large/i.test(rawMessage) ? 'KNOWLEDGE_DOCUMENT_TOO_LARGE' : /encrypted/i.test(rawMessage) ? 'KNOWLEDGE_PDF_ENCRYPTED' : /extractable text/i.test(rawMessage) ? 'KNOWLEDGE_PDF_NO_TEXT' : 'KNOWLEDGE_IMPORT_FAILED';
+      const message = code === 'KNOWLEDGE_DOCUMENT_TOO_LARGE' ? 'Knowledge document is too large.' : code === 'KNOWLEDGE_PDF_ENCRYPTED' ? 'Encrypted PDF documents are not supported.' : code === 'KNOWLEDGE_PDF_NO_TEXT' ? 'This PDF does not contain selectable text.' : 'Knowledge document could not be imported.';
       return { ok: false, error: { code, message } };
     }
   }

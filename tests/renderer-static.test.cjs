@@ -74,6 +74,7 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(read('index.html'), /id="knowledge-import"/);
   assert.match(read('index.html'), /id="knowledge-enabled"/);
   assert.match(read('index.html'), /id="knowledge-list"/);
+  assert.match(read('index.html'), /selectable-text PDF/);
   assert.match(read('index.html'), /id="interview-question"/);
   assert.match(read('index.html'), /id="interview-ask"/);
   assert.match(read('index.html'), /id="interview-cancel"/);

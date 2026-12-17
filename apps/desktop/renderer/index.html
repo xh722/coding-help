@@ -18,6 +18,7 @@
         <label>Password<input id="password" name="password" type="password" autocomplete="current-password" required></label>
         <div class="actions"><button type="submit">Sign in</button><button id="logout" type="button" class="secondary" disabled>Sign out</button></div>
       </form>
+      <p class="muted login-help">First use demo account: <code>local-dev@example.com</code> / <code>local-dev-password</code>. Replace it with your own auth transport when embedding the app.</p>
     </section>
     <section class="card" aria-labelledby="model-settings-heading">
       <div class="card-heading"><div><p class="eyebrow">MODEL API</p><h2 id="model-settings-heading">Connect your model</h2></div><span id="model-settings-badge" class="badge">Not configured</span></div>
@@ -32,10 +33,14 @@
       </form>
       <p id="model-settings-status" class="muted" role="status" aria-live="polite">No model API configured.</p>
       <p id="model-connection-status" class="muted model-connection-status" role="status" aria-live="polite">Enter settings, then test the connection.</p>
+      <section id="setup-guide" class="setup-guide" aria-labelledby="setup-guide-heading">
+        <div class="setup-guide-heading"><div><strong id="setup-guide-heading">Start here</strong><p id="setup-guide-status" class="muted" role="status" aria-live="polite">Checking setup…</p></div></div>
+        <ol id="setup-guide-list" class="setup-guide-list"><li class="empty">Checking setup…</li></ol>
+      </section>
     </section>
     <section class="card" aria-labelledby="knowledge-heading">
       <div class="card-heading"><div><p class="eyebrow">LOCAL KNOWLEDGE</p><h2 id="knowledge-heading">Reference documents</h2></div><span id="knowledge-badge" class="badge">No documents</span></div>
-      <p class="muted knowledge-intro">Import your resume, project notes, or interview preparation files. Matching snippets stay on this device and are added to model prompts only when this switch is enabled.</p>
+      <p class="muted knowledge-intro">Import Markdown, TXT, JSON, or selectable-text PDF files with your resume, project notes, or interview preparation. Matching snippets stay on this device and are added to model prompts only when this switch is enabled. Scanned image-only PDFs need OCR before import.</p>
       <div class="knowledge-toolbar"><button id="knowledge-import" type="button" class="secondary">Import document</button><label class="knowledge-toggle"><input id="knowledge-enabled" type="checkbox" checked> Use matching context in model answers</label></div>
       <p id="knowledge-status" class="muted" role="status" aria-live="polite">No local documents imported.</p>
       <ul id="knowledge-list" class="knowledge-list"><li class="empty">No local documents yet.</li></ul>

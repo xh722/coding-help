@@ -22,6 +22,16 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; background: #78a6ff;
 .model-connection-status.pending { color: #f2ca75; }
 .model-connection-status.success { color: #9be1b8; }
 .model-connection-status.failure { color: #ffb8c0; }
+.login-help { margin-top: 10px; line-height: 1.5; }
+.setup-guide { margin-top: 16px; padding: 13px 14px; border: 1px solid #293246; border-radius: 8px; background: #111722; }
+.setup-guide-heading { display: flex; justify-content: space-between; gap: 12px; }
+.setup-guide-heading p { margin: 4px 0 0; }
+.setup-guide-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.setup-step { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; padding: 8px 9px; border-radius: 7px; background: #151c29; color: #cbd5e5; }
+.setup-step.done { color: #9be1b8; }
+.setup-step-marker { font-weight: 700; }
+.setup-step strong, .setup-step small { display: block; }
+.setup-step small { margin-top: 3px; color: #8996aa; line-height: 1.4; }
 .knowledge-intro { max-width: 760px; line-height: 1.5; }
 .knowledge-toolbar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
 .knowledge-toggle { display: flex; align-items: center; gap: 8px; color: #cbd5e5; font-size: 13px; }

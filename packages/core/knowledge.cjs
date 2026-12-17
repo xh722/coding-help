@@ -10,7 +10,7 @@ const MAX_CHUNK_CHARS = 1200;
 const CHUNK_OVERLAP_CHARS = 120;
 const DEFAULT_MAX_CONTEXT_CHARS = 6000;
 const DEFAULT_SEARCH_LIMIT = 8;
-const SUPPORTED_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.json']);
+const SUPPORTED_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.json', '.pdf']);
 
 function clone(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
@@ -142,7 +142,7 @@ function createKnowledgeStore(filePath, { fs = nodeFs, clock = () => Date.now(),
 
   function importDocument({ sourceName, text } = {}) {
     const safeName = normalizeSourceName(sourceName);
-    if (!SUPPORTED_EXTENSIONS.has(extensionFor(safeName))) throw new TypeError('Only Markdown, text, and JSON knowledge documents are supported.');
+    if (!SUPPORTED_EXTENSIONS.has(extensionFor(safeName))) throw new TypeError('Only Markdown, text, JSON, and text-based PDF knowledge documents are supported.');
     const normalized = normalizeDocumentText(safeName, text);
     const document = {
       id: String(idFactory()),
