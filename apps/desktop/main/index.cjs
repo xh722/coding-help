@@ -22,6 +22,7 @@ const { createSuggestionProvider } = require('../../../packages/providers/sugges
 const { createHttpInterviewAssistant } = require('../../../packages/providers/interview-assistant-http.cjs');
 const { createCodingAssistantProvider } = require('../../../packages/providers/coding-assistant.cjs');
 const { createHttpCodingAssistant } = require('../../../packages/providers/coding-assistant-http.cjs');
+const { createModelProvider } = require('../../../packages/providers/model-provider.cjs');
 const { createModelSettingsStore, normalizeModelSettings, publicModelSettings } = require('../../../packages/core/model-settings.cjs');
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
@@ -550,6 +551,23 @@ function createAppDependencies(options = {}) {
     'auth.logout': () => serialize(async () => { await stopSession(); await auth.logout(); return { ok: true }; }),
     'auth.get-session': () => auth.getSession(),
     'settings.get-model': () => publicModelSettings(effectiveModelSettings()),
+    'settings.test-model': async (payload) => {
+      if (audioBusy()) return { ok: false, error: { code: 'MODEL_SETTINGS_BUSY', message: 'Stop the interview session before testing model settings.' } };
+      try {
+        const current = effectiveModelSettings();
+        const settings = normalizeModelSettings({
+          endpoint: payload.endpoint === undefined ? current.endpoint : payload.endpoint,
+          apiKey: payload.apiKey?.trim() ? payload.apiKey : current.apiKey,
+          model: payload.model === undefined ? current.model : payload.model,
+        });
+        const provider = createModelProvider({ ...settings, fetchImpl: options.modelProviderFetch || globalThis.fetch });
+        const result = await provider.testConnection();
+        if (result.ok) return result;
+        return { ok: false, error: { code: result.code, message: result.message } };
+      } catch (error) {
+        return { ok: false, error: { code: 'INVALID_MODEL_SETTINGS', message: error?.message || 'Model settings are invalid.' } };
+      }
+    },
     'settings.save-model': (payload) => {
       if (audioBusy()) return { ok: false, error: { code: 'MODEL_SETTINGS_BUSY', message: 'Stop the interview session before changing model settings.' } };
       try {

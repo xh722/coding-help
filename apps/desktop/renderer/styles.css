@@ -15,7 +15,12 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; background: #78a6ff;
 .event-list li.selected { outline: 2px solid #78a6ff; } .history-detail { margin: 14px 0 0; max-height: 240px; overflow: auto; padding: 12px; border: 1px solid #293246; border-radius: 8px; background: #0d121c; color: #b8c8e6; font-size: 11px; white-space: pre-wrap; }
 .audio-input { margin-top: 18px; padding: 14px; border: 1px solid #37435a; border-radius: 8px; background: #111722; }
 .model-settings-intro { max-width: 760px; line-height: 1.5; }
+.model-settings-help { margin-top: 8px; }
 .model-settings-intro + .form-grid { margin-top: 14px; }
+.model-connection-status { margin-top: 8px; }
+.model-connection-status.pending { color: #f2ca75; }
+.model-connection-status.success { color: #9be1b8; }
+.model-connection-status.failure { color: #ffb8c0; }
 .audio-input p { margin-top: 8px; line-height: 1.5; }
 .audio-input .toolbar { border: none; padding-top: 0; }
 #microphone-controls { margin-top: 12px; }

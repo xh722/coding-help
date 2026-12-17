@@ -7,7 +7,7 @@ const { COMMANDS, SCHEMAS, validateCommand, createIpcRouter } = require('../pack
 test('allowlist contains every renderer command', () => {
   assert.deepEqual(COMMANDS, [
     'auth.login', 'auth.logout', 'auth.get-session',
-    'settings.get-model', 'settings.save-model', 'settings.clear-model',
+    'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
     'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
     'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',

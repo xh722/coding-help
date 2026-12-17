@@ -8,9 +8,9 @@ Linux x64 Debian 包已经包含 Electron runtime，并声明 `tesseract-ocr`、
 
 - `API endpoint`：必须是 `http` 或 `https` URL；不能把用户名和密码嵌入 URL。
 - `API key`：可选；保存后只在主进程本地设置文件中保留，界面只显示“已保存”，不会回显密钥。
-- `Model name`：可选；会作为请求中的 `model` 字段发送。
+- `Model name`：必填；会作为请求中的 `model` 字段发送。
 
-点击 `Save model API` 后配置立即生效，不需要重启应用。`Clear saved API` 会删除应用保存的配置；如果系统仍设置了环境变量，清除后会回退到环境变量兼容配置。
+当前只支持 OpenAI-compatible `/v1` base URL 或 `/chat/completions` endpoint。建议先点击 `Test connection`：它使用当前表单内容发送最小探测请求，不写入设置文件；成功后再点击 `Save model API`。保存后配置立即生效，不需要重启应用。`Clear saved API` 会删除应用保存的配置；如果系统仍设置了环境变量，清除后会回退到环境变量兼容配置。
 
 配置文件位于 Electron 的用户数据目录下，文件名为 `local-rebuild-model-settings.json`，写入采用临时文件加原子替换，Unix 系统会尽量使用 `0600` 权限。API key 不进入会话事件、历史备份或 JSON 请求体。
 

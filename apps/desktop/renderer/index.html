@@ -22,13 +22,15 @@
     <section class="card" aria-labelledby="model-settings-heading">
       <div class="card-heading"><div><p class="eyebrow">MODEL API</p><h2 id="model-settings-heading">Connect your model</h2></div><span id="model-settings-badge" class="badge">Not configured</span></div>
       <p class="muted model-settings-intro">After installation, enter the model endpoint and credentials here. OpenAI-compatible endpoints can power interview coaching, screen Coding answers and remote audio transcription. The API key stays in the desktop app and is never shown back in the interface or included in session backups.</p>
+      <p class="muted model-settings-help">Use an OpenAI-compatible <code>/v1</code> base URL or a <code>/chat/completions</code> endpoint.</p>
       <form id="model-settings-form" class="form-grid">
-        <label class="full">API endpoint<input id="model-endpoint" name="endpoint" type="url" placeholder="your-model.example/v1/coding-assistant" autocomplete="url" required></label>
+        <label class="full">API endpoint<input id="model-endpoint" name="endpoint" type="url" placeholder="api.example.com/v1" autocomplete="url" required></label>
         <label>API key<input id="model-api-key" name="apiKey" type="password" placeholder="Required by your provider; leave blank to keep the saved key" autocomplete="new-password"></label>
-        <label>Model name<input id="model-name" name="model" type="text" placeholder="Optional model name" autocomplete="off"></label>
-        <div class="actions"><button id="model-settings-save" type="submit">Save model API</button><button id="model-settings-clear" type="button" class="secondary">Clear saved API</button></div>
+        <label>Model name<input id="model-name" name="model" type="text" placeholder="e.g. gpt-4o-mini" autocomplete="off" required></label>
+        <div class="actions"><button id="model-settings-test" type="button" class="secondary">Test connection</button><button id="model-settings-save" type="submit">Save model API</button><button id="model-settings-clear" type="button" class="secondary">Clear saved API</button></div>
       </form>
       <p id="model-settings-status" class="muted" role="status" aria-live="polite">No model API configured.</p>
+      <p id="model-connection-status" class="muted model-connection-status" role="status" aria-live="polite">Enter settings, then test the connection.</p>
     </section>
     <section class="card" aria-labelledby="session-heading">
       <div class="card-heading"><div><p class="eyebrow">CAPTURE</p><h2 id="session-heading">Interview session</h2></div><span id="session-state" class="badge">Idle</span></div>

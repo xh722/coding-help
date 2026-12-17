@@ -1,10 +1,11 @@
 {
   "name": "interviewcoder-local-rebuild",
-  "version": "0.1.10",
+  "version": "0.2.0",
   "private": true,
   "main": "apps/desktop/main/index.cjs",
   "scripts": {
     "test": "node --test tests/**/*.test.cjs",
+    "test:model-provider": "node --test tests/model-provider.test.cjs tests/model-onboarding-ui.test.cjs",
     "check": "node tools/check-js.cjs",
     "start": "electron .",
     "start:asr": "node tools/start-asr-desktop.cjs",

@@ -168,6 +168,31 @@ test('main saves model settings without exposing the API key and applies them im
   assert.equal(stored.apiKey, 'secret-key');
 });
 
+test('main tests model settings without persisting and reuses only the saved key when input is blank', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const stored = { endpoint: 'https://saved.example/v1', apiKey: 'saved-secret', model: 'saved-model' };
+  let request;
+  let writes = 0;
+  const deps = createAppDependencies({
+    modelSettingsStore: { read: () => structuredClone(stored), write: () => { writes += 1; } },
+    modelProviderFetch: async (url, options) => {
+      request = { url: String(url), options, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({ id: 'probe', choices: [{ message: { content: 'OK' } }] }), { status: 200 });
+    },
+  });
+  t.after(() => deps.shutdown());
+
+  const result = await deps.router.dispatch('settings.test-model', { endpoint: 'https://new.example/v1', apiKey: '', model: 'new-model' }, { source: 'renderer', windowId: 1 });
+  assert.equal(result.ok, true);
+  assert.equal(result.code, 'MODEL_CONNECTION_OK');
+  assert.equal(request.url, 'https://new.example/v1/chat/completions');
+  assert.equal(request.options.headers.authorization, 'Bearer saved-secret');
+  assert.equal(request.body.model, 'new-model');
+  assert.equal(writes, 0);
+  assert.equal(stored.apiKey, 'saved-secret');
+  assert.doesNotMatch(JSON.stringify(result), /saved-secret|new-secret|Bearer/i);
+});
+
 test('main OCR captures the primary display in memory and broadcasts only the result', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const events = [];
