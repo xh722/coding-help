@@ -146,8 +146,25 @@ function createAppDependencies(options = {}) {
       broadcast({ type: 'session.persistence-error', message: 'Session history could not be saved.' });
     });
   }
-  function knowledgeContext(text) {
-    try { return knowledge.buildContext(String(text || '')).text || ''; } catch { return ''; }
+  function knowledgeSelection(text) {
+    try {
+      const context = knowledge.buildContext(String(text || '')) || {};
+      const seen = new Set();
+      const sources = (Array.isArray(context.results) ? context.results : []).filter((result) => {
+        const key = `${result.title || ''}\u0000${result.sourceName || ''}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return result && typeof result.sourceName === 'string';
+      }).slice(0, 8).map((result) => ({
+        title: String(result.title || result.sourceName || 'Local reference').slice(0, 120),
+        sourceName: String(result.sourceName).slice(0, 180),
+        score: Number.isFinite(result.score) ? result.score : 0,
+      }));
+      return { text: typeof context.text === 'string' ? context.text : '', sources };
+    } catch { return { text: '', sources: [] }; }
+  }
+  function attachKnowledgeSources(event, sources) {
+    return Array.isArray(sources) && sources.length ? { ...event, knowledgeSources: sources } : event;
   }
   function knowledgeSnapshot() {
     return { ok: true, documents: knowledge.listDocuments(), settings: knowledge.getSettings() };
@@ -474,7 +491,7 @@ function createAppDependencies(options = {}) {
       if (window && !window.isDestroyed?.() && window.webContents?.send) window.webContents.send('local-rebuild:event', event);
     }
   }
-  function publishSuggestion(result, sourceEvent) {
+  function publishSuggestion(result, sourceEvent, knowledgeSources = []) {
     if (!result?.text) return;
     if (result.fallback) {
       broadcast({
@@ -484,7 +501,7 @@ function createAppDependencies(options = {}) {
         ...(sourceEvent.manual ? { source: 'manual' } : {}),
       });
     }
-    emit({ type: 'suggestion', ...result, timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.demo ? { demo: true } : {}), ...(sourceEvent.manual ? { manual: true } : {}) });
+    emit(attachKnowledgeSources({ type: 'suggestion', ...result, timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.demo ? { demo: true } : {}), ...(sourceEvent.manual ? { manual: true } : {}) }, knowledgeSources));
   }
   function requestSuggestion(text, context = {}, sourceEvent = {}) {
     const canStream = typeof suggestions.suggestStream === 'function';
@@ -493,8 +510,8 @@ function createAppDependencies(options = {}) {
     const request = { controller, sourceEvent };
     suggestionAbortController = controller;
     suggestionRequest = request;
-    const selectedKnowledge = knowledgeContext(text);
-    const suggestionContext = { ...context, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) };
+    const selectedKnowledge = knowledgeSelection(text);
+    const suggestionContext = { ...context, ...(selectedKnowledge.text ? { knowledgeContext: selectedKnowledge.text } : {}) };
     broadcast({ type: 'suggestion.started', timestamp: sourceEvent.timestamp || clock(), ...(sourceEvent.manual ? { source: 'manual' } : {}) });
     const result = canStream
       ? suggestions.suggestStream(text, suggestionContext, {
@@ -504,7 +521,7 @@ function createAppDependencies(options = {}) {
       : suggestions.suggest(text, suggestionContext);
     if (result?.then) {
       const run = suggestionQueue.then(() => result).then((suggestion) => {
-        if (!controller?.signal.aborted) publishSuggestion(suggestion, sourceEvent);
+        if (!controller?.signal.aborted) publishSuggestion(suggestion, sourceEvent, selectedKnowledge.sources);
       }).catch(() => {
         if (!controller?.signal.aborted) {
           broadcast({ type: 'suggestion.failed', code: 'SUGGESTION_UNAVAILABLE', message: 'Coaching suggestion unavailable.', ...(sourceEvent.manual ? { source: 'manual' } : {}) });
@@ -516,7 +533,7 @@ function createAppDependencies(options = {}) {
       suggestionQueue = run.catch(() => {});
       return run;
     }
-    if (!controller?.signal.aborted) publishSuggestion(result, sourceEvent);
+    if (!controller?.signal.aborted) publishSuggestion(result, sourceEvent, selectedKnowledge.sources);
     if (suggestionAbortController === controller) suggestionAbortController = null;
     if (suggestionRequest === request) suggestionRequest = null;
     return result;
@@ -805,7 +822,7 @@ function createAppDependencies(options = {}) {
       broadcast({ type: 'coding-answer.started', timestamp: startedAt });
       const controller = new AbortController();
       codingAbortController = controller;
-      const selectedKnowledge = knowledgeContext(text);
+      const selectedKnowledge = knowledgeSelection(text);
       try {
         const activeCoding = coding || localCoding;
         const primaryRun = typeof activeCoding.analyzeStream === 'function'
@@ -813,20 +830,20 @@ function createAppDependencies(options = {}) {
             text,
             language,
             source,
-            ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}),
+            ...(selectedKnowledge.text ? { knowledgeContext: selectedKnowledge.text } : {}),
             signal: controller.signal,
             onDelta: (delta) => broadcast({ type: 'coding-answer.delta', text: String(delta || ''), timestamp: clock() }),
           })
-          : activeCoding.analyze({ text, language, source, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) });
-        const alternateRuns = codingComparators.map(({ model, provider }) => Promise.resolve(provider.analyze({ text, language, source, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}), signal: controller.signal })).then((answer) => ({ model, answer })).catch((error) => ({ model, answer: controller.signal.aborted || error?.name === 'AbortError' ? { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled' } : { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' } })));
+          : activeCoding.analyze({ text, language, source, ...(selectedKnowledge.text ? { knowledgeContext: selectedKnowledge.text } : {}) });
+        const alternateRuns = codingComparators.map(({ model, provider }) => Promise.resolve(provider.analyze({ text, language, source, ...(selectedKnowledge.text ? { knowledgeContext: selectedKnowledge.text } : {}), signal: controller.signal })).then((answer) => ({ model, answer })).catch((error) => ({ model, answer: controller.signal.aborted || error?.name === 'AbortError' ? { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled' } : { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' } })));
         const [primaryResult, ...alternateResults] = await Promise.all([primaryRun, ...alternateRuns]);
         if (controller.signal.aborted) throw Object.assign(new Error('Coding answer generation was cancelled.'), { name: 'AbortError' });
         const normalized = primaryResult?.ok === false ? primaryResult : { ok: true, ...primaryResult };
-        const result = { type: 'coding-answer.result', ...normalized, timestamp: clock() };
+        const result = attachKnowledgeSources({ type: 'coding-answer.result', ...normalized, timestamp: clock() }, selectedKnowledge.sources);
         broadcast(result);
         if (alternateResults.length) {
           const variants = [{ model: codingModelLabel, ...normalized }, ...alternateResults.map(({ model, answer }) => ({ model, ...(answer?.ok === false ? answer : { ok: true, ...answer }) }))];
-          broadcast({ type: 'coding-answer.comparison', variants, timestamp: clock() });
+          broadcast(attachKnowledgeSources({ type: 'coding-answer.comparison', variants, timestamp: clock() }, selectedKnowledge.sources));
         }
         return normalized;
       } catch {

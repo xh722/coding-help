@@ -62,6 +62,7 @@ test('main knowledge handlers import, search, toggle, and delete without exposin
   const sourcePath = path.join(sourceDirectory, 'resume.md');
   fs.writeFileSync(sourcePath, '# Experience\n\nBuilt an idempotent checkout workflow.');
   const contexts = [];
+  const events = [];
   const knowledgeStore = createKnowledgeStore(null, { clock: () => 1700000000000, idFactory: (() => { let value = 0; return () => `doc-${++value}`; })() });
   const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
     electron: { dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [sourcePath] }) } },
@@ -69,6 +70,7 @@ test('main knowledge handlers import, search, toggle, and delete without exposin
     suggestions: { suggestStream: (_text, context) => { contexts.push(context); return { text: 'Use the project evidence.' }; } },
   });
   t.after(async () => { await deps.shutdown(); fs.rmSync(sourceDirectory, { recursive: true, force: true }); });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
   const context = { source: 'renderer', windowId: 1 };
   const imported = await deps.router.dispatch('knowledge.import', {}, context);
   assert.equal(imported.ok, true);
@@ -79,8 +81,30 @@ test('main knowledge handlers import, search, toggle, and delete without exposin
   await deps.router.dispatch('knowledge.set-enabled', { enabled: true }, context);
   deps.emit({ type: 'transcript.final', text: 'Tell me about the checkout workflow.', timestamp: 2 });
   assert.match(contexts[0].knowledgeContext, /idempotent checkout/);
+  const suggestion = events.find((event) => event.type === 'suggestion');
+  assert.equal(suggestion.knowledgeSources[0].sourceName, 'resume.md');
+  assert.equal('text' in suggestion.knowledgeSources[0], false);
+  assert.doesNotMatch(JSON.stringify(suggestion.knowledgeSources), /sourceDirectory/);
   const deleted = await deps.router.dispatch('knowledge.delete', { id: imported.documents[0].id }, context);
   assert.deepEqual(deleted.documents, []);
+});
+
+test('main coding answers expose only bounded local knowledge source metadata', async (t) => {
+  const events = [];
+  const knowledgeStore = createKnowledgeStore(null, { idFactory: (() => { let value = 0; return () => `doc-${++value}`; })() });
+  knowledgeStore.importDocument({ sourceName: '/private/project-notes.md', text: 'Use a monotonic stack for next greater element.' });
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    knowledgeStore,
+    codingAssistant: { analyze: async ({ knowledgeContext }) => ({ summary: knowledgeContext, code: 'solve();' }) },
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+  const result = await deps.router.dispatch('coding.analyze-text', { text: 'Given an array, input and output, constraints, find the next greater element.' }, { source: 'renderer', windowId: 1 });
+  assert.equal(result.ok, true);
+  const answer = events.find((event) => event.type === 'coding-answer.result');
+  assert.equal(answer.knowledgeSources[0].sourceName, 'project-notes.md');
+  assert.equal('text' in answer.knowledgeSources[0], false);
+  assert.doesNotMatch(JSON.stringify(answer.knowledgeSources), /monotonic/);
 });
 
 test('main manual interview command streams a suggestion and supports cancellation', async (t) => {
