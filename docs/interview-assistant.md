@@ -19,12 +19,20 @@ Dashboard 也支持在 `Interview coach` 卡片中手动粘贴问题。该入口
 
 ## HTTP provider
 
-设置以下环境变量后，主进程会使用 `packages/providers/interview-assistant-http.cjs`：
+设置以下环境变量后，主进程会使用 `packages/providers/interview-assistant-http.cjs`；Dashboard 中也可以在 `Interview coach` Profile 单独填写同样的配置：
 
 ```bash
 export CODING_HELP_ASSISTANT_URL=https://your-model.example/v1/interview-assistant
 export CODING_HELP_ASSISTANT_API_KEY=your-api-key
 export CODING_HELP_ASSISTANT_MODEL=your-model-name
+```
+
+新的拆分变量优先用于 Interview Profile：
+
+```bash
+export CODING_HELP_INTERVIEW_URL=https://your-model.example/v1
+export CODING_HELP_INTERVIEW_API_KEY=your-api-key
+export CODING_HELP_INTERVIEW_MODEL=your-model-name
 ```
 
 请求使用 `POST`、`application/json`，如果设置了 API key，会发送标准 `Authorization: Bearer ...`：

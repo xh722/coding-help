@@ -4,7 +4,7 @@
 const SCHEMAS = Object.freeze({
   'auth.login': { required: ['email', 'password'], fields: { email: 'string', password: 'string' } },
   'auth.logout': { required: [], fields: {} }, 'auth.get-session': { required: [], fields: {} },
-  'settings.get-model': { required: [], fields: {} }, 'settings.test-model': { required: ['endpoint', 'model'], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array' } }, 'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array' } }, 'settings.clear-model': { required: [], fields: {} },
+  'settings.get-model': { required: [], fields: {} }, 'settings.test-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array', profile: 'string', profiles: 'object' } }, 'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array', profile: 'string', profiles: 'object' } }, 'settings.clear-model': { required: [], fields: {} },
   'session.start': { required: ['title'], fields: { title: 'string', language: 'string', notes: 'string' } }, 'capability.get-dashboard': { required: [], fields: {} }, 'resume.optimize': { required: ['text'], fields: { text: 'string', targetRole: 'string' } },
   'session.pause': { required: [], fields: {} }, 'session.resume': { required: [], fields: {} }, 'session.stop': { required: [], fields: {} }, 'session.get-current': { required: [], fields: {} }, 'session.list': { required: [], fields: {} }, 'session.review': { required: [], fields: { id: 'string' } }, 'session.delete': { required: ['id'], fields: { id: 'string' } }, 'session.export': { required: [], fields: {} }, 'session.import': { required: [], fields: {} },
   'knowledge.list': { required: [], fields: {} }, 'knowledge.import': { required: [], fields: {} }, 'knowledge.delete': { required: ['id'], fields: { id: 'string' } }, 'knowledge.search': { required: ['query'], fields: { query: 'string', limit: 'number' } }, 'knowledge.get-settings': { required: [], fields: {} }, 'knowledge.set-enabled': { required: ['enabled'], fields: { enabled: 'boolean' } },
@@ -29,7 +29,7 @@ function validateCommand(name, payload) {
   for (const key of Object.keys(payload)) {
     if (!Object.hasOwn(schema.fields, key)) return { ok: false, error: `Unknown payload field: ${key}` };
     const type = schema.fields[key]; const value = payload[key];
-    const valid = type === 'pcm' ? value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= 16384 && value.byteLength % 2 === 0 : type === 'array' ? Array.isArray(value) : typeof value === type && (type !== 'number' || Number.isFinite(value));
+    const valid = type === 'pcm' ? value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= 16384 && value.byteLength % 2 === 0 : type === 'array' ? Array.isArray(value) : type === 'object' ? Boolean(value) && typeof value === 'object' && !Array.isArray(value) : typeof value === type && (type !== 'number' || Number.isFinite(value));
     if (!valid) return { ok: false, error: `${key} must be a ${type}` };
   }
   for (const key of schema.required) if (!Object.prototype.hasOwnProperty.call(payload, key)) return { ok: false, error: `Missing required field: ${key}` };

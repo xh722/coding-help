@@ -24,7 +24,7 @@ CODING_HELP_TRANSCRIPTION_URL=http://127.0.0.1:43123/transcribe npm start
 
 ## 远程模型 API 转写
 
-如果不想安装 Python、Whisper 或本地模型，首次启动后在 Dashboard 的 **MODEL API / Connect your model** 中填写 endpoint、API key 和模型名即可。应用优先使用显式配置的 `CODING_HELP_TRANSCRIPTION_URL` loopback 服务；没有该环境变量时，保存的模型 API 会启用远程转写。
+如果不想安装 Python、Whisper 或本地模型，首次启动后在 Dashboard 的 **MODEL API / Connect your model profiles** 的 `Transcription / OCR` 区块填写 endpoint、API key 和模型名即可。应用优先使用显式配置的 `CODING_HELP_TRANSCRIPTION_URL` loopback 服务；没有该环境变量时，保存的 Transcription Profile 会启用远程转写。
 
 远程 provider 支持 OpenAI-compatible 音频转写接口：
 

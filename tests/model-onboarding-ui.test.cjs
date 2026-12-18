@@ -26,6 +26,16 @@ test('model onboarding exposes an accessible connection test flow', () => {
   assert.match(styles, /model-connection-status/);
 });
 
+test('model onboarding exposes independent interview, coding, and transcription profiles', () => {
+  for (const id of ['model-endpoint', 'model-api-key', 'model-name', 'model-protocol', 'model-settings-test', 'model-interview-connection-status', 'model-coding-endpoint', 'model-coding-api-key', 'model-coding-name', 'model-coding-protocol', 'model-coding-settings-test', 'model-coding-connection-status', 'model-transcription-endpoint', 'model-transcription-api-key', 'model-transcription-name', 'model-transcription-protocol', 'model-transcription-settings-test', 'model-transcription-connection-status']) {
+    assert.match(html, new RegExp(`id="${id}"`), id);
+  }
+  assert.match(html, /separate providers for interview coaching, Coding answers, and remote transcription/i);
+  assert.match(app, /profiles: \{ interview: readModelProfile\('interview'\), coding: readModelProfile\('coding'\), transcription: readModelProfile\('transcription'\) \}/);
+  assert.match(app, /testModelProfile\('coding'/);
+  assert.match(app, /testModelProfile\('transcription'/);
+});
+
 test('first-run setup explains the demo account and readiness checklist', () => {
   assert.match(html, /local-dev@example\.com/);
   assert.match(html, /local-dev-password/);

@@ -67,17 +67,19 @@
 | Debian/Ubuntu x64 | [下载 Linux `.deb`](https://github.com/xh722/coding-help/releases/latest/download/interviewcoder-local-rebuild-linux-x64.deb) | `sudo apt install ./interviewcoder-local-rebuild-linux-x64.deb` |
 | 所有平台 | [查看 GitHub Releases](https://github.com/xh722/coding-help/releases) | 可查看版本、校验和与 SBOM |
 
-首次启动后，只需在 `MODEL API / Connect your model` 中填写：
+首次启动后，只需在 `MODEL API / Connect your model profiles` 中分别填写：
 
 1. 模型 API endpoint。
 2. API key（服务商不要求时可留空）。
 3. 模型名。
 
+页面把模型拆成 `Interview coach`、`Coding answer` 和 `Transcription/OCR` 三个 Profile；它们可以使用不同 endpoint、API key、模型名和协议。旧版只有一套模型配置时，会自动迁移为三套相同的 Profile；Coding 的最多 3 个 comparison alternates 仍只作用于 Coding Profile。
+
 如果要开启并行答案对比，展开 `Optional: compare up to 3 models in parallel`，添加备用 endpoint、模型名和协议；备用 API key 留空时会沿用已保存的同序号 key。`DESKTOP PRIVACY` 卡片可开关共享隐身和关闭到托盘；Windows/macOS 会调用窗口内容保护，Linux 会明确显示平台限制，此时可使用 Boss Key 和托盘隐藏窗口。
 
 紧邻桌面隐私卡片的 `PRIVACY CENTER` 会显示当前共享隐身是否已经应用到所有桌面窗口、本地保存的会话/知识库/求职数据数量，以及是否配置了远程模型。配置远程模型并不意味着所有数据持续上传，只有使用模型能力时才会发送该功能所需的输入。`Clear local data` 会二次确认并删除会话历史、知识库、求职看板、模型设置/API key、登录凭据和内存 token；共享隐身与关闭到托盘偏好会保留，清理后页面会自动刷新。
 
-先点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入但不会保存配置。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。验证成功后再点击 `Save model API`，即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
+每个 Profile 都可以单独点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入但不会保存配置。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。全部配置完成后点击 `Save model profiles`，即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 Transcription Profile 的 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
 
 在 `LOCAL KNOWLEDGE / Reference documents` 卡片中导入自己的 Markdown、TXT、JSON 或可选中文本 PDF 文件。PDF 在本机由内置解析器提取文字，不依赖 Linux-only 的 `pdftotext`；扫描版/图片版 PDF 需要先做 OCR。应用只读取主动选择的文件，在本机按字符窗口切片并做关键词检索；打开 `Use matching context in model answers` 后，面试建议和屏幕 Coding 答案请求才会附带匹配片段。原始文件路径、未选择文件、截图、音频和 API key 不会进入模型请求，知识库文件只保存在本机用户数据目录。
 
@@ -152,7 +154,7 @@ sudo apt install ./dist/interviewcoder-local-rebuild_<version>_amd64.deb
 
 Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并提供 `/usr/bin/interviewcoder-local-rebuild` 和桌面入口。包检查器会解包并重新验证内部 manifest；当前包没有代码签名、自动更新或卸载后数据迁移逻辑。
 
-安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 后，在 `MODEL API / Connect your model` 卡片填写对方提供的 API endpoint、API key 和模型名，协议保持 `Auto detect` 或按服务商选择，先点击 `Test connection`，确认成功后再点击 `Save model API`。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；OpenAI 使用 `Authorization: Bearer ...`，Anthropic 使用专用 `x-api-key` 请求头。
+安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 后，在 `MODEL API / Connect your model profiles` 卡片分别填写对方提供的 Interview、Coding 和 Transcription API endpoint、API key 和模型名，协议保持 `Auto detect` 或按服务商选择，分别点击 `Test connection`，确认成功后再点击 `Save model profiles`。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；OpenAI 使用 `Authorization: Bearer ...`，Anthropic 使用专用 `x-api-key` 请求头。
 
 启动后使用本地演示账户：
 

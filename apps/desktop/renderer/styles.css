@@ -45,6 +45,12 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; background: #78a6ff;
 .model-settings-intro { max-width: 760px; line-height: 1.5; }
 .model-settings-help { margin-top: 8px; }
 .model-settings-intro + .form-grid { margin-top: 14px; }
+.model-profile-form { gap: 12px; }
+.model-profile-card { padding: 14px; border: 1px solid #293246; border-radius: 10px; background: #111722; }
+.model-profile-card h3 { margin: 2px 0 0; font-size: 15px; }
+.model-profile-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.model-profile-heading .eyebrow { margin: 0; }
+.model-profile-card > .muted { margin: 10px 0 0; line-height: 1.45; }
 .model-alternates { grid-column: 1 / -1; padding: 11px 12px; border: 1px solid #293246; border-radius: 8px; background: #111722; }
 .model-alternates summary { cursor: pointer; color: #cbd5e5; font-size: 13px; font-weight: 700; }
 .model-alternates > p { margin: 8px 0 10px; line-height: 1.45; }

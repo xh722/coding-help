@@ -21,8 +21,8 @@ const schemas = {
   'auth.logout': { required: [], fields: {} },
   'auth.get-session': { required: [], fields: {} },
   'settings.get-model': { required: [], fields: {} },
-  'settings.test-model': { required: ['endpoint', 'model'], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array' } },
-  'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array' } },
+  'settings.test-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array', profile: 'string', profiles: 'object' } },
+  'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array', profile: 'string', profiles: 'object' } },
   'settings.clear-model': { required: [], fields: {} },
   'session.start': { required: ['title'], fields: { title: 'string', language: 'string', notes: 'string' } },
   'session.pause': { required: [], fields: {} },
@@ -106,7 +106,7 @@ function validateCommand(name, payload) {
     if (!Object.prototype.hasOwnProperty.call(schema.fields, key)) return { ok: false, error: `Unknown payload field: ${key}` };
     const type = schema.fields[key];
     const value = payload[key];
-    const valid = type === 'pcm' ? value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= 16384 && value.byteLength % 2 === 0 : type === 'array' ? Array.isArray(value) : typeof value === type && (type !== 'number' || Number.isFinite(value));
+    const valid = type === 'pcm' ? value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= 16384 && value.byteLength % 2 === 0 : type === 'array' ? Array.isArray(value) : type === 'object' ? Boolean(value) && typeof value === 'object' && !Array.isArray(value) : typeof value === type && (type !== 'number' || Number.isFinite(value));
     if (!valid) {
       return { ok: false, error: `${key} must be a ${type}` };
     }

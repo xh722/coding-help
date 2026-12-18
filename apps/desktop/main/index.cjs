@@ -261,26 +261,36 @@ function createAppDependencies(options = {}) {
   };
   const modelSettingsStore = options.modelSettingsStore || (options.settingsPath ? createModelSettingsStore(options.settingsPath) : null);
   let savedModelSettings = null;
-  try { savedModelSettings = modelSettingsStore?.read?.() || null; } catch { savedModelSettings = null; }
+  try {
+    const storedSettings = modelSettingsStore?.read?.() || null;
+    savedModelSettings = storedSettings ? normalizeModelSettings(storedSettings) : null;
+  } catch { savedModelSettings = null; }
   const explicitAssistant = options.assistant || null;
   const explicitSuggestions = options.suggestions || null;
   const explicitCoding = options.coding || options.codingAssistant || null;
   const environmentModelSettings = () => {
-    const raw = {
+    const legacy = {
       endpoint: options.codingAssistantEndpoint ?? options.assistantEndpoint ?? process.env.CODING_HELP_CODING_URL ?? process.env.CODING_HELP_ASSISTANT_URL,
       apiKey: options.codingAssistantApiKey ?? options.assistantApiKey ?? process.env.CODING_HELP_CODING_API_KEY ?? process.env.CODING_HELP_ASSISTANT_API_KEY,
       model: options.codingAssistantModel ?? options.assistantModel ?? process.env.CODING_HELP_CODING_MODEL ?? process.env.CODING_HELP_ASSISTANT_MODEL,
       protocol: options.modelProtocol ?? process.env.CODING_HELP_MODEL_PROTOCOL ?? 'auto',
     };
-    if (typeof raw.endpoint !== 'string' || !raw.endpoint.trim()) return { endpoint: '', apiKey: '', model: '' };
-    try { return normalizeModelSettings(raw); } catch { return { endpoint: '', apiKey: '', model: '', protocol: 'auto' }; }
+    const profile = (endpoint, apiKey, model, protocol) => ({ endpoint: endpoint || '', apiKey: apiKey || '', model: model || '', protocol: protocol || 'auto' });
+    try {
+      return normalizeModelSettings({ profiles: {
+        interview: profile(options.interviewEndpoint ?? process.env.CODING_HELP_INTERVIEW_URL ?? legacy.endpoint, options.interviewApiKey ?? process.env.CODING_HELP_INTERVIEW_API_KEY ?? legacy.apiKey, options.interviewModel ?? process.env.CODING_HELP_INTERVIEW_MODEL ?? legacy.model, options.interviewProtocol ?? process.env.CODING_HELP_INTERVIEW_PROTOCOL ?? legacy.protocol),
+        coding: profile(options.codingAssistantEndpoint ?? process.env.CODING_HELP_CODING_URL ?? legacy.endpoint, options.codingAssistantApiKey ?? process.env.CODING_HELP_CODING_API_KEY ?? legacy.apiKey, options.codingAssistantModel ?? process.env.CODING_HELP_CODING_MODEL ?? legacy.model, options.codingProtocol ?? process.env.CODING_HELP_CODING_PROTOCOL ?? legacy.protocol),
+        transcription: profile(options.transcriptionModelEndpoint ?? process.env.CODING_HELP_TRANSCRIPTION_MODEL_URL ?? legacy.endpoint, options.transcriptionModelApiKey ?? process.env.CODING_HELP_TRANSCRIPTION_API_KEY ?? legacy.apiKey, options.transcriptionModel ?? process.env.CODING_HELP_TRANSCRIPTION_MODEL ?? legacy.model, options.transcriptionModelProtocol ?? process.env.CODING_HELP_TRANSCRIPTION_PROTOCOL ?? legacy.protocol),
+      } });
+    } catch { return normalizeModelSettings({}); }
   };
   const effectiveModelSettings = () => savedModelSettings || environmentModelSettings();
+  const effectiveModelProfile = (name) => effectiveModelSettings().profiles?.[name] || effectiveModelSettings();
   let assistant = explicitAssistant;
   let assistantEndpoint = null;
   function rebuildAssistant() {
     if (explicitAssistant) { assistant = explicitAssistant; assistantEndpoint = null; return; }
-    const settings = effectiveModelSettings();
+    const settings = effectiveModelProfile('interview');
     assistantEndpoint = settings.endpoint || null;
     if (!assistantEndpoint) { assistant = null; return; }
     try {
@@ -295,7 +305,7 @@ function createAppDependencies(options = {}) {
   let suggestionQueue = Promise.resolve();
   let suggestionAbortController = null;
   let suggestionRequest = null;
-  const assistantDiagnostics = () => ({ mode: assistant ? 'remote' : 'local', endpointConfigured: Boolean(assistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
+  const assistantDiagnostics = () => ({ mode: assistant ? 'remote' : 'local', endpointConfigured: Boolean(assistantEndpoint), modelConfigured: Boolean(effectiveModelProfile('interview').model), profile: 'interview' });
   let codingRemote = null;
   let codingAssistantEndpoint = null;
   let coding = explicitCoding;
@@ -303,7 +313,7 @@ function createAppDependencies(options = {}) {
   let codingModelLabel = 'primary';
   function rebuildCoding() {
     if (explicitCoding) { coding = explicitCoding; codingRemote = null; codingAssistantEndpoint = null; codingComparators = []; codingModelLabel = 'primary'; return; }
-    const settings = effectiveModelSettings();
+    const settings = effectiveModelProfile('coding');
     codingAssistantEndpoint = settings.endpoint || null;
     codingModelLabel = settings.model || 'primary';
     codingRemote = null;
@@ -334,7 +344,7 @@ function createAppDependencies(options = {}) {
         transcriptionConfigError = { code: 'TRANSCRIPTION_CONFIGURATION', message: 'The local transcription endpoint is invalid; demo transcription remains active.' };
       }
     } else {
-      const settings = effectiveModelSettings();
+      const settings = effectiveModelProfile('transcription');
       let remoteTranscriptionProtocol = null;
       try { remoteTranscriptionProtocol = settings.endpoint ? resolveModelEndpoint(new URL(settings.endpoint), settings.protocol).protocol : null; } catch { remoteTranscriptionProtocol = null; }
       const remoteTranscriptionSupported = remoteTranscriptionProtocol === 'openai-chat';
@@ -356,8 +366,8 @@ function createAppDependencies(options = {}) {
   let codingQueue = Promise.resolve();
   let codingAbortController = null;
   const localCoding = createCodingAssistantProvider();
-  const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model), alternateModels: codingComparators.length });
-  const transcriptionDiagnostics = () => ({ mode: transcription.getMode?.() || 'demo', endpointConfigured: Boolean(transcription.getEndpoint?.()), remote: transcription.getMode?.() === 'remote-http' });
+  const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelProfile('coding').model), alternateModels: codingComparators.length, profile: 'coding' });
+  const transcriptionDiagnostics = () => ({ mode: transcription.getMode?.() || 'demo', endpointConfigured: Boolean(transcription.getEndpoint?.()), remote: transcription.getMode?.() === 'remote-http', profile: 'transcription', modelConfigured: Boolean(effectiveModelProfile('transcription').model) });
   const ocrOptions = bundledScreenOcrOptions(options);
   const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({
     deep: request.deep === true,
@@ -395,24 +405,26 @@ function createAppDependencies(options = {}) {
   function getDataInventory() {
     const careerSnapshot = career.snapshot();
     const model = effectiveModelSettings();
+    const profiles = Object.values(model.profiles || {});
     return {
       sessions: Number(localApi.getSessionCount?.() || 0),
       knowledgeDocuments: knowledge.listDocuments().length,
       applications: careerSnapshot.applications.length,
       offers: careerSnapshot.offers.length,
-      modelConfigured: Boolean(model.endpoint),
-      apiKeyStored: Boolean(model.apiKey || model.alternates?.some((profile) => profile.apiKey)),
+      modelConfigured: profiles.some((profile) => Boolean(profile.endpoint)),
+      apiKeyStored: profiles.some((profile) => Boolean(profile.apiKey || profile.alternates?.some((profile) => profile.apiKey))),
     };
   }
   async function getPrivacyStatus() {
     const model = effectiveModelSettings();
+    const profiles = Object.values(model.profiles || {});
     return {
       ok: true,
       ...getShellStatus(),
       platform,
       dataInventory: getDataInventory(),
-      remoteDataFlow: model.endpoint ? 'model-on-demand' : 'local-only',
-      remoteDataDescription: model.endpoint ? 'Only model-backed features send their required input to the configured endpoint.' : 'No model endpoint is configured; interview data stays on this device unless you export it.',
+      remoteDataFlow: profiles.some((profile) => profile.endpoint) ? 'model-on-demand' : 'local-only',
+      remoteDataDescription: profiles.some((profile) => profile.endpoint) ? 'Only model-backed features send their required input to their configured endpoint.' : 'No model endpoint is configured; interview data stays on this device unless you export it.',
     };
   }
   async function clearLocalData() {
@@ -955,6 +967,41 @@ function createAppDependencies(options = {}) {
     ocrShortcutRegistered = false;
     publishShellStatus();
   }
+  const modelProfileNames = ['interview', 'coding', 'transcription'];
+  function mergeModelProfile(input, current, includeAlternates = false) {
+    const incoming = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+    const next = {
+      endpoint: incoming.endpoint === undefined ? current.endpoint : incoming.endpoint,
+      apiKey: typeof incoming.apiKey === 'string' && incoming.apiKey.trim() ? incoming.apiKey : current.apiKey,
+      model: incoming.model === undefined ? current.model : incoming.model,
+      protocol: incoming.protocol === undefined ? current.protocol : incoming.protocol,
+    };
+    if (includeAlternates) {
+      const alternates = incoming.alternates === undefined ? (current.alternates || []) : incoming.alternates;
+      next.alternates = Array.isArray(alternates) ? alternates.map((profile, index) => ({
+        ...profile,
+        apiKey: typeof profile?.apiKey === 'string' && profile.apiKey.trim() ? profile.apiKey : current.alternates?.[index]?.apiKey || '',
+      })) : alternates;
+    }
+    return next;
+  }
+  function modelSettingsFromPayload(payload, current) {
+    const nextProfiles = Object.fromEntries(modelProfileNames.map((name) => [name, current.profiles[name]]));
+    if (payload.profiles !== undefined) {
+      for (const name of modelProfileNames) {
+        if (Object.hasOwn(payload.profiles, name)) nextProfiles[name] = mergeModelProfile(payload.profiles[name], current.profiles[name], name === 'coding');
+      }
+    } else if (payload.profile !== undefined) {
+      if (!modelProfileNames.includes(payload.profile)) throw new TypeError('Unknown model profile.');
+      nextProfiles[payload.profile] = mergeModelProfile(payload, current.profiles[payload.profile], payload.profile === 'coding');
+    } else {
+      const base = mergeModelProfile(payload, current.profiles.interview);
+      nextProfiles.interview = base;
+      nextProfiles.coding = mergeModelProfile({ ...base, alternates: payload.alternates }, current.profiles.coding, true);
+      nextProfiles.transcription = base;
+    }
+    return normalizeModelSettings({ profiles: nextProfiles });
+  }
   const handlers = {
     'auth.login': ({ email, password }) => auth.login(email, password),
     'auth.logout': () => serialize(async () => { await stopSession(); await auth.logout(); return { ok: true }; }),
@@ -964,13 +1011,9 @@ function createAppDependencies(options = {}) {
       if (audioBusy()) return { ok: false, error: { code: 'MODEL_SETTINGS_BUSY', message: 'Stop the interview session before testing model settings.' } };
       try {
         const current = effectiveModelSettings();
-        const settings = normalizeModelSettings({
-          endpoint: payload.endpoint === undefined ? current.endpoint : payload.endpoint,
-          apiKey: payload.apiKey?.trim() ? payload.apiKey : current.apiKey,
-          model: payload.model === undefined ? current.model : payload.model,
-          protocol: payload.protocol === undefined ? current.protocol : payload.protocol,
-          alternates: payload.alternates === undefined ? current.alternates : payload.alternates,
-        });
+        const profileName = payload.profile || 'interview';
+        if (!modelProfileNames.includes(profileName)) throw new TypeError('Unknown model profile.');
+        const settings = modelSettingsFromPayload(payload, current).profiles[profileName];
         const provider = createModelProvider({ ...settings, fetchImpl: options.modelProviderFetch || globalThis.fetch });
         const result = await provider.testConnection();
         if (result.ok) return result;
@@ -983,13 +1026,7 @@ function createAppDependencies(options = {}) {
       if (audioBusy()) return { ok: false, error: { code: 'MODEL_SETTINGS_BUSY', message: 'Stop the interview session before changing model settings.' } };
       try {
         const current = effectiveModelSettings();
-        const next = normalizeModelSettings({
-          endpoint: payload.endpoint === undefined ? current.endpoint : payload.endpoint,
-          apiKey: payload.apiKey?.trim() ? payload.apiKey : current.apiKey,
-          model: payload.model === undefined ? current.model : payload.model,
-          protocol: payload.protocol === undefined ? current.protocol : payload.protocol,
-          alternates: payload.alternates === undefined ? current.alternates : payload.alternates.map((profile, index) => ({ ...profile, apiKey: profile.apiKey?.trim() ? profile.apiKey : current.alternates?.[index]?.apiKey || '' })),
-        });
+        const next = modelSettingsFromPayload(payload, current);
         if (!modelSettingsStore) throw new Error('Model settings storage is unavailable.');
         modelSettingsStore.write(next);
         savedModelSettings = next;

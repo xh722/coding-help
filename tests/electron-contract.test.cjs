@@ -402,7 +402,10 @@ test('main saves model settings without exposing the API key and applies them im
   t.after(() => deps.shutdown());
 
   const saved = await deps.router.dispatch('settings.save-model', { endpoint: 'https://model.example/v1/coding', apiKey: 'secret-key', model: 'coder' }, { source: 'renderer', windowId: 1 });
-  assert.deepEqual(saved, { endpoint: 'https://model.example/v1/coding', model: 'coder', protocol: 'auto', configured: true, hasApiKey: true });
+  assert.equal(saved.profiles.interview.endpoint, 'https://model.example/v1/coding');
+  assert.equal(saved.profiles.coding.model, 'coder');
+  assert.equal(saved.profiles.transcription.hasApiKey, true);
+  assert.equal(saved.configured, true);
   assert.doesNotMatch(JSON.stringify(saved), /secret-key/);
   assert.deepEqual(await deps.router.dispatch('settings.get-model', {}, { source: 'renderer', windowId: 1 }), saved);
   const result = await deps.coding.analyze({ text: 'Given an array. Input and output. Constraints: n <= 10^5.', language: 'javascript' });
@@ -410,6 +413,53 @@ test('main saves model settings without exposing the API key and applies them im
   assert.equal(request.options.headers.authorization, 'Bearer secret-key');
   assert.equal(request.body.type, 'coding-assistant');
   assert.equal(stored.apiKey, 'secret-key');
+});
+
+test('main routes interview and coding requests to their independent model profiles', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const calls = [];
+  const stored = {
+    profiles: {
+      interview: { endpoint: 'https://coach.example/v1', apiKey: 'coach-secret', model: 'coach' },
+      coding: { endpoint: 'https://coder.example/v1', apiKey: 'coding-secret', model: 'coder' },
+      transcription: { endpoint: 'https://speech.example/v1', apiKey: 'speech-secret', model: 'speech' },
+    },
+  };
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), authorization: options.headers.authorization, body: JSON.parse(options.body) });
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: 'Use STAR.', framework: ['Situation'] }) } }] }), { status: 200 });
+  };
+  const deps = createAppDependencies({ modelSettingsStore: { read: () => stored, write: () => {} }, assistantFetch: fetchImpl, codingAssistantFetch: fetchImpl });
+  t.after(() => deps.shutdown());
+
+  const interview = await deps.suggestions.suggest('Tell me about a project you led.', { language: 'English' });
+  const coding = await deps.coding.analyze({ text: 'Given an array, return the two sum. Input and output. Constraints: n <= 10^5.', language: 'javascript' });
+  assert.equal(interview.text, 'Use STAR.');
+  assert.equal(coding.ok, true);
+  assert.equal(calls[0].url, 'https://coach.example/v1/chat/completions');
+  assert.equal(calls[0].authorization, 'Bearer coach-secret');
+  assert.equal(calls[1].url, 'https://coder.example/v1/chat/completions');
+  assert.equal(calls[1].authorization, 'Bearer coding-secret');
+  assert.doesNotMatch(JSON.stringify(await deps.router.dispatch('settings.get-model', {}, { source: 'renderer', windowId: 1 })), /coach-secret|coding-secret|speech-secret/);
+});
+
+test('main tests only the selected profile and preserves unrelated saved keys', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  let request;
+  const deps = createAppDependencies({
+    modelSettingsStore: { read: () => ({ profiles: {
+      interview: { endpoint: 'https://coach.example/v1', apiKey: 'coach-secret', model: 'coach' },
+      coding: { endpoint: 'https://coder.example/v1', apiKey: 'coding-secret', model: 'coder' },
+      transcription: { endpoint: 'https://speech.example/v1', apiKey: 'speech-secret', model: 'speech' },
+    } }), write() {} },
+    modelProviderFetch: async (url, options) => { request = { url: String(url), options }; return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200 }); },
+  });
+  t.after(() => deps.shutdown());
+  const result = await deps.router.dispatch('settings.test-model', { profile: 'coding', endpoint: 'https://new-coder.example/v1', apiKey: '', model: 'new-coder' }, { source: 'renderer', windowId: 1 });
+  assert.equal(result.ok, true);
+  assert.equal(request.url, 'https://new-coder.example/v1/chat/completions');
+  assert.equal(request.options.headers.authorization, 'Bearer coding-secret');
+  assert.doesNotMatch(JSON.stringify(result), /coach-secret|coding-secret|speech-secret/);
 });
 
 test('main runs configured alternate Coding models in parallel and broadcasts a redacted comparison', async (t) => {
