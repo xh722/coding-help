@@ -11,7 +11,8 @@ test('allowlist contains every renderer command', () => {
     'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
     'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
     'interview.suggest', 'suggestion.cancel',
-    'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
+    'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region',
+    'coding.analyze-text', 'coding.cancel',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
     'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
     'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
@@ -52,6 +53,19 @@ test('knowledge commands validate safe bounded payloads', () => {
   assert.equal(validateCommand('knowledge.search', { query: '' }).ok, false);
   assert.equal(validateCommand('knowledge.set-enabled', { enabled: true }).ok, true);
   assert.equal(validateCommand('knowledge.set-enabled', { enabled: 'yes' }).ok, false);
+});
+
+test('region OCR validates a bounded display rectangle', () => {
+  assert.equal(validateCommand('capture.ocr-region', { x: 0, y: 0, width: 640, height: 360 }).ok, true);
+  assert.equal(validateCommand('capture.ocr-region', { x: -1, y: 0, width: 640, height: 360 }).ok, false);
+  assert.equal(validateCommand('capture.ocr-region', { x: 0, y: 0, width: 0, height: 360 }).ok, false);
+  assert.equal(validateCommand('capture.ocr-region', { x: 0, y: 0, width: 20000, height: 360 }).ok, false);
+});
+
+test('edited Coding text validates a bounded prompt', () => {
+  assert.equal(validateCommand('coding.analyze-text', { text: 'Solve this array problem.' }).ok, true);
+  assert.equal(validateCommand('coding.analyze-text', { text: '   ' }).ok, false);
+  assert.equal(validateCommand('coding.analyze-text', { text: 'x'.repeat(32769) }).ok, false);
 });
 
 test('manual interview commands validate question text and language', () => {

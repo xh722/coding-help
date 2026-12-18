@@ -6,7 +6,8 @@ const COMMANDS = Object.freeze([
   'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
   'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
   'interview.suggest', 'suggestion.cancel',
-  'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen',
+  'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region',
+  'coding.analyze-text', 'coding.cancel',
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
   'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
   'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
@@ -52,6 +53,8 @@ const schemas = {
   'capture.get-displays': { required: [], fields: {} },
   'capture.take-screenshot': { required: [], fields: { displayId: 'string' } },
   'capture.ocr-screen': { required: [], fields: {} },
+  'capture.ocr-region': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
+  'coding.analyze-text': { required: ['text'], fields: { text: 'string', language: 'string' } },
   'coding.cancel': { required: [], fields: {} },
   'overlay.set-visible': { required: ['visible'], fields: { visible: 'boolean' } },
   'overlay.set-bounds': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
@@ -92,6 +95,8 @@ function validateCommand(name, payload) {
   if (name === 'knowledge.search' && !payload.query.trim()) return { ok: false, error: 'query must not be empty' };
   if (name === 'knowledge.delete' && !payload.id.trim()) return { ok: false, error: 'id must not be empty' };
   if (name === 'interview.suggest' && (!payload.text.trim() || payload.text.length > 8000)) return { ok: false, error: 'text must contain 1 to 8000 characters' };
+  if (name === 'capture.ocr-region' && (payload.x < 0 || payload.y < 0 || payload.width <= 0 || payload.height <= 0 || payload.x > 10000 || payload.y > 10000 || payload.width > 10000 || payload.height > 10000)) return { ok: false, error: 'region must be a positive bounded rectangle' };
+  if (name === 'coding.analyze-text' && (!payload.text.trim() || payload.text.length > 32768)) return { ok: false, error: 'text must contain 1 to 32768 characters' };
   return { ok: true, value: { ...payload } };
 }
 

@@ -68,6 +68,17 @@
       <div class="toolbar"><button id="screenshot" type="button" class="secondary" disabled>Take screenshot</button><button id="screen-ocr" type="button" class="secondary" aria-keyshortcuts="Control+Shift+O" disabled>Recognize &amp; solve</button><button id="system-audio-check" type="button" class="secondary" disabled>Check system audio</button><button id="overlay" type="button" class="secondary">Show overlay</button></div>
       <p id="screen-ocr-status" class="muted" role="status" aria-live="polite">Ready</p>
       <pre id="screen-ocr-result" class="history-detail" hidden></pre>
+      <section class="ocr-tools" aria-labelledby="ocr-tools-heading">
+        <div class="card-heading"><div><strong id="ocr-tools-heading">Focused OCR</strong><p class="muted">Use a display rectangle when full-screen OCR includes too much noise.</p></div><button id="screen-ocr-region" type="button" class="secondary" disabled>Recognize region</button></div>
+        <div class="ocr-region-grid">
+          <label>X<input id="screen-ocr-x" type="number" min="0" max="10000" value="0"></label>
+          <label>Y<input id="screen-ocr-y" type="number" min="0" max="10000" value="0"></label>
+          <label>Width<input id="screen-ocr-width" type="number" min="1" max="10000" value="1280"></label>
+          <label>Height<input id="screen-ocr-height" type="number" min="1" max="10000" value="720"></label>
+        </div>
+        <label class="full ocr-edit-label">Recognized text<textarea id="screen-ocr-editable" rows="6" placeholder="OCR text appears here. Edit it before generating an answer."></textarea></label>
+        <div class="actions"><button id="screen-ocr-analyze" type="button" class="secondary" disabled>Analyze edited text</button><span id="screen-ocr-edit-status" class="muted" role="status" aria-live="polite">No OCR text yet.</span></div>
+      </section>
       <p id="coding-assistant-mode" class="muted">Coding answer API is not configured; OCR text will still be shown.</p>
       <section id="coding-answer" class="coding-answer" hidden aria-labelledby="coding-answer-heading">
         <div class="card-heading"><div><p class="eyebrow">CODING ANSWER</p><h3 id="coding-answer-heading">Answer</h3></div><div class="actions"><span id="coding-answer-status" class="muted" role="status" aria-live="polite">Waiting</span><button id="coding-answer-cancel" type="button" class="secondary" disabled>Stop generating</button></div></div>
@@ -75,7 +86,7 @@
         <pre id="coding-answer-result" class="history-detail" hidden></pre>
         <p id="coding-answer-summary" class="coding-answer-summary"></p>
         <div class="coding-answer-grid"><div><strong>Approach</strong><ol id="coding-answer-approach" class="coding-answer-list"></ol></div><div><strong>Complexity</strong><p id="coding-answer-complexity" class="muted"></p></div></div>
-        <div><strong>Code</strong><pre id="coding-answer-code" class="code-block"></pre></div>
+        <div><div class="coding-code-heading"><strong>Code</strong><button id="coding-answer-copy" type="button" class="secondary" disabled>Copy code</button></div><pre id="coding-answer-code" class="code-block"></pre><span id="coding-answer-copy-status" class="muted" role="status" aria-live="polite"></span></div>
         <div class="coding-answer-grid"><div><strong>Edge cases</strong><ul id="coding-answer-edge-cases" class="coding-answer-list"></ul></div><div><strong>Follow-ups</strong><ul id="coding-answer-follow-ups" class="coding-answer-list"></ul></div></div>
       </section>
       <p id="system-audio-status" class="muted" role="status" aria-live="polite" hidden></p>

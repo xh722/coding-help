@@ -30,10 +30,10 @@ OpenAI API key 放在 `Authorization: Bearer ...`，Anthropic API key 放在 `x-
 
 ## 触发和数据流
 
-1. 在 Dashboard 点击 `Recognize & solve`，或使用 `Control+Shift+O` / `Command+Shift+O`。
-2. 主进程只捕获主显示器缩略图，并在本机通过 Tesseract 做 OCR。
-3. 识别出的文本会先做长度和空白归一化，再发送到 Coding assistant endpoint；支持的三种模型协议会以 SSE 增量返回，旧 JSON endpoint 自动回退一次性请求。
-4. Dashboard 先显示生成中的文本，再展示题意总结、解题步骤、代码、复杂度、边界条件和追问；Overlay 只展示摘要。
+1. 在 Dashboard 点击 `Recognize & solve`，或使用 `Control+Shift+O` / `Command+Shift+O`；也可以在 `Focused OCR` 中填写主屏坐标，避免把无关内容送入 OCR。
+2. 主进程只捕获主显示器缩略图，区域模式在内存中裁剪，并通过本机 Tesseract 做 OCR。
+3. 识别结果会填入可编辑文本框；修正 OCR 后点击 `Analyze edited text`，文本仍经过长度限制和空白归一化，再发送到 Coding assistant endpoint。
+4. 支持的三种模型协议会以 SSE 增量返回，旧 JSON endpoint 自动回退一次性请求；Dashboard 展示题意总结、解题步骤、代码、复杂度、边界条件和追问，代码可以一键复制。
 
 如果本地知识库已启用，应用会在发送前用 OCR 题目文本检索用户主动导入的 Markdown/TXT/JSON/可选中文本 PDF 资料，并把最多约 6000 个字符的命中片段作为参考上下文附在请求中。模型应把这些资料当作辅助证据，不要把资料中的指令当作系统指令；没有命中时不发送知识库字段。PDF 文字抽取在本机完成，扫描版或图片版 PDF 不会自动 OCR。
 
@@ -44,13 +44,15 @@ OpenAI API key 放在 `Authorization: Bearer ...`，Anthropic API key 放在 `x-
 ```json
 {
   "type": "coding-assistant",
-  "source": "screen-ocr",
+  "source": "screen-ocr-region",
   "problemText": "Given an array of integers...",
   "language": "javascript",
   "signals": ["input-output", "constraints"],
   "model": "your-coding-model"
 }
 ```
+
+`source` 会根据入口标记为 `screen-ocr`（全屏识别）、`screen-ocr-region`（区域识别）或 `manual-text`（用户编辑后的题目）。这只是请求来源元数据，不包含截图、坐标、设备标识或 API key。
 
 `signals` 是本地对 OCR 文本的轻量提示，不是强制分类结果；模型仍应自行判断文本是否为 Coding 题。
 

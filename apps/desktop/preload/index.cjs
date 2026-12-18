@@ -9,8 +9,8 @@ const SCHEMAS = Object.freeze({
   'session.pause': { required: [], fields: {} }, 'session.resume': { required: [], fields: {} }, 'session.stop': { required: [], fields: {} }, 'session.get-current': { required: [], fields: {} }, 'session.list': { required: [], fields: {} }, 'session.delete': { required: ['id'], fields: { id: 'string' } }, 'session.export': { required: [], fields: {} }, 'session.import': { required: [], fields: {} },
   'knowledge.list': { required: [], fields: {} }, 'knowledge.import': { required: [], fields: {} }, 'knowledge.delete': { required: ['id'], fields: { id: 'string' } }, 'knowledge.search': { required: ['query'], fields: { query: 'string', limit: 'number' } }, 'knowledge.get-settings': { required: [], fields: {} }, 'knowledge.set-enabled': { required: ['enabled'], fields: { enabled: 'boolean' } },
   'interview.suggest': { required: ['text'], fields: { text: 'string', language: 'string' } }, 'suggestion.cancel': { required: [], fields: {} },
-  'capture.get-displays': { required: [], fields: {} }, 'capture.take-screenshot': { required: [], fields: { displayId: 'string' } }, 'capture.ocr-screen': { required: [], fields: {} },
-  'coding.cancel': { required: [], fields: {} },
+  'capture.get-displays': { required: [], fields: {} }, 'capture.take-screenshot': { required: [], fields: { displayId: 'string' } }, 'capture.ocr-screen': { required: [], fields: {} }, 'capture.ocr-region': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
+  'coding.analyze-text': { required: ['text'], fields: { text: 'string', language: 'string' } }, 'coding.cancel': { required: [], fields: {} },
   'audio.select-file': { required: [], fields: {} }, 'audio.use-demo': { required: [], fields: {} }, 'audio.get-status': { required: [], fields: {} },
   'audio.use-microphone': { required: [], fields: {} }, 'audio.use-system': { required: [], fields: {} },
   'audio.microphone-ready': { required: ['captureId', 'sampleRate', 'channels'], fields: { captureId: 'string', sampleRate: 'number', channels: 'number' } },
@@ -35,6 +35,8 @@ function validateCommand(name, payload) {
   if (name === 'knowledge.search' && !payload.query.trim()) return { ok: false, error: 'query must not be empty' };
   if (name === 'knowledge.delete' && !payload.id.trim()) return { ok: false, error: 'id must not be empty' };
   if (name === 'interview.suggest' && (!payload.text.trim() || payload.text.length > 8000)) return { ok: false, error: 'text must contain 1 to 8000 characters' };
+  if (name === 'capture.ocr-region' && (payload.x < 0 || payload.y < 0 || payload.width <= 0 || payload.height <= 0 || payload.x > 10000 || payload.y > 10000 || payload.width > 10000 || payload.height > 10000)) return { ok: false, error: 'region must be a positive bounded rectangle' };
+  if (name === 'coding.analyze-text' && (!payload.text.trim() || payload.text.length > 32768)) return { ok: false, error: 'text must contain 1 to 32768 characters' };
   return { ok: true, value: { ...payload } };
 }
 

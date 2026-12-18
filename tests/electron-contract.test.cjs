@@ -163,6 +163,14 @@ test('IPC command allowlist is mirrored by preload validation', async () => {
   await assert.rejects(() => api.invoke('auth.login', null), /Payload must be an object/);
 });
 
+test('preload accepts region OCR and edited Coding commands without widening the bridge', async () => {
+  const fake = fakeBridge();
+  const api = preload.installBridge(fake);
+  assert.deepEqual(await api.invoke('capture.ocr-region', { x: 0, y: 0, width: 100, height: 100 }), ['local-rebuild:invoke', 'capture.ocr-region', { x: 0, y: 0, width: 100, height: 100 }]);
+  assert.deepEqual(await api.invoke('coding.analyze-text', { text: 'Solve the array problem.' }), ['local-rebuild:invoke', 'coding.analyze-text', { text: 'Solve the array problem.' }]);
+  await assert.rejects(() => api.invoke('capture.ocr-region', { x: -1, y: 0, width: 100, height: 100 }), /positive bounded rectangle/);
+});
+
 test('main composes transcription events and enforces secure windows', async (t) => {
   const events = [];
   const provider = { start(options) { this.emit = options.emit; }, pause() { events.push('pause'); }, resume() { events.push('resume'); }, stop() { events.push('stop'); } };
@@ -440,6 +448,48 @@ test('main OCR clears in-flight state after failure so the next request can run'
   assert.deepEqual(await deps.ocrPrimaryDisplay(), { ok: true, text: 'retry', language: 'eng', chars: 5 });
   assert.equal(calls, 2);
   assert.deepEqual(events.map((event) => event.type), ['screen-ocr.started', 'screen-ocr.failed', 'screen-ocr.started', 'screen-ocr.result']);
+});
+
+test('main OCR crops a bounded region before recognition and reuses the coding pipeline', async (t) => {
+  const events = [];
+  let cropRequest;
+  const thumbnail = {
+    getSize: () => ({ width: 1600, height: 900 }),
+    crop: (rectangle) => { cropRequest = rectangle; return { toPNG: () => Buffer.from('cropped-png') }; },
+  };
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    screen: { getPrimaryDisplay: () => ({ id: 7, bounds: { width: 3200, height: 1800 } }) },
+    desktopCapturer: { getSources: async () => [{ display_id: '7', thumbnail }] },
+    screenOcr: { recognize: async ({ png }) => ({ ok: true, text: png.toString() === 'cropped-png' ? 'Two sum input output' : 'wrong', language: 'eng', chars: 20 }) },
+    codingAssistant: { analyze: async ({ text }) => ({ summary: `answer:${text}`, code: 'return answer;' }) },
+    clock: () => 100,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const result = await deps.router.dispatch('capture.ocr-region', { x: 100, y: 200, width: 800, height: 400 }, { source: 'renderer', windowId: 1 });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(cropRequest, { x: 50, y: 100, width: 400, height: 200 });
+  assert.equal(result.text, 'Two sum input output');
+  assert.equal(result.coding.summary, 'answer:Two sum input output');
+  assert.equal(events.some((event) => event.type === 'screen-ocr.result' && event.region), true);
+});
+
+test('edited Coding text returns a safe local configuration result without a model', async (t) => {
+  const events = [];
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({ clock: () => 100 });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const result = await deps.router.dispatch('coding.analyze-text', { text: 'Given an array, return the input output and constraints.' }, { source: 'renderer', windowId: 1 });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.answer.ok, false);
+  assert.equal(result.answer.code, 'CODING_ASSISTANT_UNAVAILABLE');
+  assert.equal(result.answer.status, 'unconfigured');
+  assert.equal(events.at(-1).type, 'coding-answer.result');
+  assert.match(events.at(-1).text, /not configured|尚未配置/i);
 });
 
 test('main registers and unregisters the screen OCR shortcut', () => {

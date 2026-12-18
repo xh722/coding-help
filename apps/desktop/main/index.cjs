@@ -310,6 +310,7 @@ function createAppDependencies(options = {}) {
   function rebuildModelProviders() { rebuildAssistant(); rebuildSuggestions(); rebuildCoding(); rebuildTranscription(); }
   let codingQueue = Promise.resolve();
   let codingAbortController = null;
+  const localCoding = createCodingAssistantProvider();
   const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
   const transcriptionDiagnostics = () => ({ mode: transcription.getMode?.() || 'demo', endpointConfigured: Boolean(transcription.getEndpoint?.()), remote: transcription.getMode?.() === 'remote-http' });
   const ocrOptions = bundledScreenOcrOptions(options);
@@ -605,7 +606,64 @@ function createAppDependencies(options = {}) {
       screenOcrInFlight = false;
     }
   }
-  function analyzeCodingText(text, language) {
+  async function ocrDisplayRegion(region) {
+    if (screenOcrInFlight) return { ok: false, error: { code: 'OCR_BUSY', message: 'Screen OCR is already running.' } };
+    if (!desktopCapturer?.getSources || typeof screenOcr?.recognize !== 'function') {
+      const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
+      broadcast({ type: 'screen-ocr.failed', ...result.error, timestamp: clock() });
+      return result;
+    }
+    screenOcrInFlight = true;
+    broadcast({ type: 'screen-ocr.started', display: 'primary', region: { ...region }, timestamp: clock() });
+    try {
+      const primary = screen?.getPrimaryDisplay?.() || capture.getDisplays()?.[0];
+      const displayId = primary?.id === undefined || primary?.id === null ? null : String(primary.id);
+      const bounds = primary?.bounds || {};
+      const displayWidth = Number.isFinite(bounds.width) && bounds.width > 0 ? Math.round(bounds.width) : 1920;
+      const displayHeight = Number.isFinite(bounds.height) && bounds.height > 0 ? Math.round(bounds.height) : 1080;
+      if (displayId === null || region.x + region.width > displayWidth || region.y + region.height > displayHeight) {
+        const result = { ok: false, error: { code: 'INVALID_REGION', message: 'The OCR region must fit inside the primary display.' } };
+        broadcast({ type: 'screen-ocr.failed', ...result.error, timestamp: clock() });
+        return result;
+      }
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: displayWidth, height: displayHeight } });
+      const source = sources.find((item) => String(item.display_id || item.id) === String(displayId));
+      const thumbnail = source?.thumbnail;
+      const size = thumbnail?.getSize?.() || { width: displayWidth, height: displayHeight };
+      const scaleX = size.width / displayWidth;
+      const scaleY = size.height / displayHeight;
+      const crop = {
+        x: Math.max(0, Math.floor(region.x * scaleX)),
+        y: Math.max(0, Math.floor(region.y * scaleY)),
+        width: Math.min(size.width - Math.max(0, Math.floor(region.x * scaleX)), Math.max(1, Math.floor(region.width * scaleX))),
+        height: Math.min(size.height - Math.max(0, Math.floor(region.y * scaleY)), Math.max(1, Math.floor(region.height * scaleY))),
+      };
+      const png = thumbnail?.crop?.(crop)?.toPNG?.();
+      if (!png || png.length === 0) {
+        const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
+        broadcast({ type: 'screen-ocr.failed', ...result.error, timestamp: clock() });
+        return result;
+      }
+      const recognized = await screenOcr.recognize({ png });
+      if (!recognized?.ok) {
+        const code = screenOcrMessages[recognized?.code] ? recognized.code : 'OCR_UNAVAILABLE';
+        const result = { ok: false, error: { code, message: screenOcrMessages[code] } };
+        broadcast({ type: 'screen-ocr.failed', ...result.error, timestamp: clock() });
+        return result;
+      }
+      const result = { ok: true, text: recognized.text, language: recognized.language, chars: recognized.chars, region: { ...region } };
+      broadcast({ type: 'screen-ocr.result', text: result.text, language: result.language, chars: result.chars, region: result.region, timestamp: clock() });
+      const codingResult = coding ? await analyzeCodingText(result.text, result.language, 'screen-ocr-region') : null;
+      return coding ? { ...result, coding: codingResult } : result;
+    } catch {
+      const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
+      broadcast({ type: 'screen-ocr.failed', ...result.error, timestamp: clock() });
+      return result;
+    } finally {
+      screenOcrInFlight = false;
+    }
+  }
+  function analyzeCodingText(text, language, source = 'screen-ocr') {
     const run = codingQueue.then(async () => {
       const startedAt = clock();
       broadcast({ type: 'coding-answer.started', timestamp: startedAt });
@@ -613,16 +671,17 @@ function createAppDependencies(options = {}) {
       codingAbortController = controller;
       const selectedKnowledge = knowledgeContext(text);
       try {
-        const answer = typeof coding.analyzeStream === 'function'
-          ? await coding.analyzeStream({
+        const activeCoding = coding || localCoding;
+        const answer = typeof activeCoding.analyzeStream === 'function'
+          ? await activeCoding.analyzeStream({
             text,
             language,
-            source: 'screen-ocr',
+            source,
             ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}),
             signal: controller.signal,
             onDelta: (delta) => broadcast({ type: 'coding-answer.delta', text: String(delta || ''), timestamp: clock() }),
           })
-          : await coding.analyze({ text, language, source: 'screen-ocr', ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) });
+          : await activeCoding.analyze({ text, language, source, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) });
         const normalized = answer?.ok === false ? answer : { ok: true, ...answer };
         const result = { type: 'coding-answer.result', ...normalized, timestamp: clock() };
         broadcast(result);
@@ -706,6 +765,7 @@ function createAppDependencies(options = {}) {
         return { ok: false, error: { code: 'MODEL_SETTINGS_CLEAR_FAILED', message: 'Model settings could not be cleared.' } };
       }
     },
+    'coding.analyze-text': ({ text, language }) => analyzeCodingText(text, language, 'manual-text').then((result) => ({ ok: true, answer: result })),
     'coding.cancel': () => {
       if (!codingAbortController) return { ok: true, cancelled: false };
       codingAbortController.abort();
@@ -787,7 +847,7 @@ function createAppDependencies(options = {}) {
       if (!token || typeof sessionApi.delete !== 'function') return { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Sign in required' } };
       try { await sessionApi.delete(token, id); return { ok: true }; } catch { return { ok: false, error: { code: 'SESSION_DELETE_FAILED', message: 'Unable to delete session' } }; }
     },
-    'capture.get-displays': () => capture.getDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': () => ocrPrimaryDisplay(),
+    'capture.get-displays': () => capture.getDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': () => ocrPrimaryDisplay(), 'capture.ocr-region': (region) => ocrDisplayRegion(region),
     'overlay.set-visible': ({ visible }) => { const overlay = windows.overlay; if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } }; visible ? overlay.show() : overlay.hide(); return { ok: true, visible }; },
     'overlay.set-bounds': (bounds) => { const overlay = windows.overlay; if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } }; if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return { ok: false, error: { code: 'INVALID_BOUNDS', message: 'Invalid overlay bounds' } }; overlay.setBounds(bounds); return { ok: true, bounds: { ...bounds } }; },
     'app.get-version': () => electron?.app?.getVersion?.() || options.version || DEFAULT_VERSION,
@@ -818,7 +878,7 @@ function createAppDependencies(options = {}) {
     ipcMain?.handle?.('local-rebuild:invoke', (event, command, payload) => {
       const trusted = Object.values(windows).some((win) => win && win.webContents === event?.sender);
       if (!trusted || event.senderFrame !== event.sender.mainFrame) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
-      const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'coding.cancel' || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
+      const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'capture.ocr-region' || command === 'coding.analyze-text' || command === 'coding.cancel' || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
       if (dashboardOnlyCommand && (event.sender !== windows.dashboard?.webContents || event.sender.getURL() !== dashboardUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
       return router.dispatch(command, payload, { source: 'renderer', windowId: event.sender.id });
     });

@@ -67,8 +67,16 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(app, /Coaching suggestion unavailable/);
   assert.match(app, /local coaching used/);
   assert.match(read('index.html'), /id="screen-ocr"/);
+  assert.match(read('index.html'), /id="screen-ocr-region"/);
+  assert.match(read('index.html'), /id="screen-ocr-x"/);
+  assert.match(read('index.html'), /id="screen-ocr-width"/);
+  assert.match(read('index.html'), /id="screen-ocr-editable"/);
   assert.match(read('index.html'), /id="coding-answer"/);
   assert.match(read('index.html'), /id="coding-answer-code"/);
+  assert.match(read('index.html'), /id="coding-answer-copy"/);
+  assert.match(app, /capture\.ocr-region/);
+  assert.match(app, /coding\.analyze-text/);
+  assert.match(app, /navigator\.clipboard/);
   assert.match(read('index.html'), /id="coding-answer-stream"/);
   assert.match(read('index.html'), /id="coding-answer-cancel"/);
   assert.match(read('index.html'), /id="knowledge-import"/);
