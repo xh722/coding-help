@@ -4,7 +4,7 @@
   const microphone = window.createMicrophoneCapture({ bridge, mediaDevices: navigator.mediaDevices, AudioContextClass: window.AudioContext, AudioWorkletNodeClass: window.AudioWorkletNode, workletUrl: './pcm-worklet.js' });
   const systemAudio = window.createSystemAudioCapture({ bridge, mediaDevices: navigator.mediaDevices, AudioContextClass: window.AudioContext, AudioWorkletNodeClass: window.AudioWorkletNode, workletUrl: './pcm-worklet.js' });
   const $ = (id) => document.getElementById(id);
-  const state = { auth: null, session: null, history: [], selectedHistoryId: null, overlayVisible: false, capabilities: null, capabilityDashboard: null, modelSettings: null, shellStatus: null, knowledge: { documents: [], settings: { enabled: true } } };
+  const state = { auth: null, session: null, history: [], selectedHistoryId: null, overlayVisible: false, capabilities: null, capabilityDashboard: null, modelSettings: null, shellStatus: null, career: { applications: [], offers: [] }, knowledge: { documents: [], settings: { enabled: true } } };
   let suggestionStreamItem = null;
   const transcriptTimeline = window.createTranscriptTimeline();
   const error = (message) => { const box = $('error'); box.textContent = message; box.hidden = !message; };
@@ -21,7 +21,182 @@
   function renderModelSettings(settings) { state.modelSettings = settings || { endpoint: '', model: '', protocol: 'auto', configured: false, hasApiKey: false, alternates: [] }; $('model-endpoint').value = state.modelSettings.endpoint || ''; $('model-name').value = state.modelSettings.model || ''; $('model-protocol').value = state.modelSettings.protocol || 'auto'; $('model-api-key').value = ''; $('model-api-key').placeholder = state.modelSettings.hasApiKey ? 'Leave blank to keep the saved key' : 'Required by your provider; leave blank if not needed'; renderAlternateProfiles(state.modelSettings.alternates || []); $('model-settings-badge').textContent = state.modelSettings.configured ? 'Configured' : 'Not configured'; $('model-settings-badge').className = `badge${state.modelSettings.configured ? ' active' : ''}`; $('model-settings-status').textContent = state.modelSettings.configured ? `Model API configured${state.modelSettings.hasApiKey ? ' · API key saved' : ' · no API key saved'}${state.modelSettings.alternates?.length ? ` · ${state.modelSettings.alternates.length} comparison model${state.modelSettings.alternates.length === 1 ? '' : 's'}` : ''}.` : 'No model API configured.'; $('model-connection-status').textContent = state.modelSettings.configured ? 'Connection not tested in this session.' : 'Enter settings, then test the connection.'; $('model-connection-status').className = 'muted model-connection-status'; renderSetupGuide(); }
   function renderKnowledge(snapshot) { state.knowledge = snapshot || { documents: [], settings: { enabled: true } }; const documents = Array.isArray(state.knowledge.documents) ? state.knowledge.documents : []; const settings = state.knowledge.settings || {}; const badge = $('knowledge-badge'); const checkbox = $('knowledge-enabled'); const list = $('knowledge-list'); badge.textContent = documents.length ? `${documents.length} document${documents.length === 1 ? '' : 's'}` : 'No documents'; badge.className = `badge${documents.length ? ' active' : ''}`; checkbox.checked = settings.enabled !== false; list.replaceChildren(); $('knowledge-status').textContent = documents.length ? `${documents.length} local document${documents.length === 1 ? '' : 's'} · context ${checkbox.checked ? 'enabled' : 'disabled'}.` : 'No local documents imported.'; if (!documents.length) { const empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = 'No local documents yet.'; list.append(empty); return; } for (const document of documents) { const item = document.createElement('li'); const details = document.createElement('span'); details.textContent = `${document.sourceName} · ${document.chars} chars · ${document.chunks} chunks`; const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger knowledge-delete'; remove.textContent = 'Remove'; remove.addEventListener('click', async () => { remove.disabled = true; const result = await call('knowledge.delete', { id: document.id }); if (result) renderKnowledge(result); }); const title = document.createElement('strong'); title.textContent = document.title; item.append(title, details, remove); list.append(item); } }
   function renderCareer(board) { const applications = Array.isArray(board?.applications) ? board.applications : []; const offers = Array.isArray(board?.offers) ? board.offers : []; const applicationList = $('application-list'); const offerList = $('offer-list'); applicationList.replaceChildren(); offerList.replaceChildren(); $('career-status').textContent = `${applications.length} applications · ${offers.length} offers · stored locally`; if (!applications.length) { const empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = 'No applications yet.'; applicationList.append(empty); } for (const application of applications) { const item = document.createElement('li'); const content = document.createElement('span'); const title = document.createElement('strong'); title.textContent = `${application.company} · ${application.role}`; const detail = document.createElement('small'); detail.textContent = `${application.stage}${application.nextAction ? ` · next: ${application.nextAction}` : ''}`; content.append(title, detail); const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger career-delete'; remove.textContent = 'Remove'; remove.addEventListener('click', async () => { const result = await call('career.delete-application', { id: application.id }); if (result) renderCareer(result); }); item.append(content, remove); applicationList.append(item); } if (!offers.length) { const empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = 'No offers yet.'; offerList.append(empty); } for (const offer of offers) { const item = document.createElement('li'); const content = document.createElement('span'); const title = document.createElement('strong'); title.textContent = `${offer.company} · ${offer.role}`; const detail = document.createElement('small'); detail.textContent = [offer.compensation, offer.deadline && `deadline ${offer.deadline}`].filter(Boolean).join(' · ') || 'Offer details not added'; content.append(title, detail); const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger career-delete'; remove.textContent = 'Remove'; remove.addEventListener('click', async () => { const result = await call('career.delete-offer', { id: offer.id }); if (result) renderCareer(result); }); item.append(content, remove); offerList.append(item); } }
-  async function refreshCareer() { const result = await call('career.get-board'); if (result?.ok) renderCareer(result); }
+  function careerDeadlineMeta(deadline, status = '') {
+    const normalized = typeof deadline === 'string' ? deadline.trim() : '';
+    if (!normalized) return { label: 'No deadline', className: '' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return { label: `deadline ${normalized}`, className: '' };
+    if (['accepted', 'declined', 'expired'].includes(String(status))) return { label: `deadline ${normalized}`, className: '' };
+    const due = new Date(`${normalized}T00:00:00`);
+    if (Number.isNaN(due.getTime())) return { label: `deadline ${normalized}`, className: '' };
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((due.getTime() - today.getTime()) / 86400000);
+    if (days < 0) return { label: `overdue by ${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'}`, className: 'deadline-overdue' };
+    if (days === 0) return { label: 'due today', className: 'deadline-today' };
+    if (days <= 3) return { label: `due ${normalized} · ${days} day${days === 1 ? '' : 's'} left`, className: 'deadline-soon' };
+    return { label: `due ${normalized} · ${days} days left`, className: 'deadline-future' };
+  }
+  function renderCareerApplicationOptions(applications) {
+    for (const id of ['offer-application-id', 'career-edit-offer-application-id']) {
+      const select = $(id);
+      if (!select) continue;
+      const selected = select.value;
+      select.replaceChildren();
+      const standalone = document.createElement('option');
+      standalone.value = '';
+      standalone.textContent = 'Standalone offer';
+      select.append(standalone);
+      for (const application of applications) {
+        const option = document.createElement('option');
+        option.value = application.id;
+        option.textContent = `${application.company} · ${application.role}`;
+        select.append(option);
+      }
+      if ([...select.options].some((option) => option.value === selected)) select.value = selected;
+    }
+  }
+  function careerBadge(value) {
+    const badge = document.createElement('span');
+    const normalized = String(value || 'active');
+    badge.className = `badge${['active', 'accepted'].includes(normalized) ? ' active' : ['paused', 'considering'].includes(normalized) ? ' paused' : ['rejected', 'withdrawn', 'declined', 'expired'].includes(normalized) ? ' stopped' : ''}`;
+    badge.textContent = normalized;
+    return badge;
+  }
+  function setCareerEditorFieldsDisabled(container, disabled) {
+    for (const field of container.querySelectorAll('input, select, textarea')) field.disabled = disabled;
+  }
+  function openCareerEditor(kind, record) {
+    const editor = $('career-editor');
+    const applicationFields = $('career-edit-application-fields');
+    const offerFields = $('career-edit-offer-fields');
+    $('career-edit-id').value = record.id;
+    $('career-edit-kind').value = kind;
+    $('career-editor-heading').textContent = kind === 'application' ? 'Edit application' : 'Edit offer';
+    $('career-editor-status').textContent = 'Changes stay on this device until you save them.';
+    applicationFields.hidden = kind !== 'application';
+    offerFields.hidden = kind !== 'offer';
+    setCareerEditorFieldsDisabled(applicationFields, kind !== 'application');
+    setCareerEditorFieldsDisabled(offerFields, kind !== 'offer');
+    if (kind === 'application') {
+      $('career-edit-company').value = record.company || '';
+      $('career-edit-role').value = record.role || '';
+      $('career-edit-stage').value = record.stage || 'applied';
+      $('career-edit-application-status').value = record.status || 'active';
+      $('career-edit-url').value = record.url || '';
+      $('career-edit-next-action').value = record.nextAction || '';
+      $('career-edit-next-action-at').value = record.nextActionAt || '';
+      $('career-edit-application-notes').value = record.notes || '';
+    } else {
+      $('career-edit-offer-application-id').value = record.applicationId || '';
+      $('career-edit-offer-company').value = record.company || '';
+      $('career-edit-offer-role').value = record.role || '';
+      $('career-edit-compensation').value = record.compensation || '';
+      $('career-edit-location').value = record.location || '';
+      $('career-edit-deadline').value = record.deadline || '';
+      $('career-edit-offer-status').value = record.status || 'considering';
+      $('career-edit-offer-notes').value = record.notes || '';
+    }
+    editor.hidden = false;
+    editor.scrollIntoView?.({ block: 'nearest' });
+  }
+  function closeCareerEditor() {
+    const editor = $('career-editor');
+    const applicationFields = $('career-edit-application-fields');
+    const offerFields = $('career-edit-offer-fields');
+    editor.hidden = true;
+    $('career-edit-form').reset();
+    setCareerEditorFieldsDisabled(applicationFields, true);
+    setCareerEditorFieldsDisabled(offerFields, true);
+    applicationFields.hidden = false;
+    offerFields.hidden = true;
+    $('career-editor-status').textContent = 'Select an item to edit.';
+  }
+  function renderCareerDetails(board) {
+    const applications = Array.isArray(board?.applications) ? board.applications : [];
+    const offers = Array.isArray(board?.offers) ? board.offers : [];
+    state.career = { applications, offers };
+    const applicationList = $('application-list');
+    const offerList = $('offer-list');
+    applicationList.replaceChildren();
+    offerList.replaceChildren();
+    renderCareerApplicationOptions(applications);
+    $('career-status').textContent = `${applications.length} applications · ${offers.length} offers · stored locally`;
+    if (!applications.length) {
+      const empty = document.createElement('li');
+      empty.className = 'empty';
+      empty.textContent = 'No applications yet.';
+      applicationList.append(empty);
+    }
+    for (const application of applications) {
+      const item = document.createElement('li');
+      item.className = 'career-item';
+      const content = document.createElement('span');
+      content.className = 'career-item-content';
+      const title = document.createElement('strong');
+      title.textContent = `${application.company} · ${application.role}`;
+      const detail = document.createElement('small');
+      detail.textContent = [application.stage, application.nextAction && `next: ${application.nextAction}`, application.nextActionAt && `on ${application.nextActionAt}`].filter(Boolean).join(' · ') || 'No next action set';
+      const meta = document.createElement('div');
+      meta.className = 'career-item-meta';
+      meta.append(careerBadge(application.status || 'active'), detail);
+      content.append(title, meta);
+      const actions = document.createElement('div');
+      actions.className = 'career-actions';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'secondary';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => openCareerEditor('application', application));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'danger career-delete';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => { if (!confirm(`Remove ${application.company} · ${application.role}?`)) return; const result = await call('career.delete-application', { id: application.id }); if (result) renderCareerDetails(result); });
+      actions.append(edit, remove);
+      item.append(content, actions);
+      applicationList.append(item);
+    }
+    if (!offers.length) {
+      const empty = document.createElement('li');
+      empty.className = 'empty';
+      empty.textContent = 'No offers yet.';
+      offerList.append(empty);
+    }
+    for (const offer of offers) {
+      const item = document.createElement('li');
+      item.className = 'career-item';
+      const content = document.createElement('span');
+      content.className = 'career-item-content';
+      const title = document.createElement('strong');
+      title.textContent = `${offer.company} · ${offer.role}`;
+      const detail = document.createElement('small');
+      detail.textContent = [offer.compensation, offer.location].filter(Boolean).join(' · ') || 'Offer details not added';
+      const meta = document.createElement('div');
+      meta.className = 'career-item-meta';
+      const deadline = careerDeadlineMeta(offer.deadline, offer.status);
+      const deadlineLabel = document.createElement('small');
+      deadlineLabel.className = `career-deadline ${deadline.className}`.trim();
+      deadlineLabel.textContent = deadline.label;
+      meta.append(careerBadge(offer.status || 'considering'), deadlineLabel, detail);
+      content.append(title, meta);
+      const actions = document.createElement('div');
+      actions.className = 'career-actions';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'secondary';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => openCareerEditor('offer', offer));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'danger career-delete';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => { if (!confirm(`Remove ${offer.company} · ${offer.role}?`)) return; const result = await call('career.delete-offer', { id: offer.id }); if (result) renderCareerDetails(result); });
+      actions.append(edit, remove);
+      item.append(content, actions);
+      offerList.append(item);
+    }
+  }
+  async function refreshCareer() { const result = await call('career.get-board'); if (result?.ok) renderCareerDetails(result); }
   async function refreshKnowledge() { const result = await call('knowledge.list'); if (result?.ok) renderKnowledge(result); }
   function renderAsrSetup(report) { const setup = report?.configuration?.asr; const mode = $('asr-mode'); const list = $('asr-config-list'); const command = $('asr-command'); const copy = $('asr-copy-command'); if (!setup || !mode || !list || !command || !copy) return; const endpointLabels = { configured: `Loopback endpoint · ${setup.endpoint.address}`, missing: 'Loopback endpoint · not configured', invalid: 'Loopback endpoint · invalid or non-local' }; const modelLabels = { ready: 'Model directory · ready', missing: 'Model directory · WHISPER_MODEL is not set', invalid: 'Model directory · configured path is not a directory', unavailable: 'Model directory · could not be inspected' }; const serviceLabels = { configured: `Local service command · ${setup.service.executable || 'configured'}`, missing: 'Local service command · not configured' }; const remote = report?.configuration?.transcription?.remote === true; mode.textContent = remote ? 'Remote model API transcription is selected.' : setup.mode === 'loopback' ? 'Loopback ASR mode is selected.' : 'Demo mode is active; speech recognition is not running.'; list.replaceChildren(); const texts = remote ? ['Remote model API · configured', 'Raw microphone/system audio is sent to the configured transcription endpoint'] : [endpointLabels[setup.endpoint.status] || 'Loopback endpoint · unavailable', modelLabels[setup.model.status] || 'Model directory · unavailable', serviceLabels[setup.service.status] || 'Local service command · unavailable']; for (const text of texts) { const item = document.createElement('li'); item.textContent = text; list.append(item); } command.textContent = setup.recommendedCommand || ''; command.hidden = remote || !setup.recommendedCommand; copy.disabled = remote || !setup.recommendedCommand; copy.dataset.command = setup.recommendedCommand || ''; }
   function renderCapabilities(report) { state.capabilities = report || null; const list = $('capabilities-list'); const status = $('capabilities-status'); const hint = $('capabilities-hint'); if (!list || !status || !hint) return; list.replaceChildren(); const checks = report?.checks || {}; const labels = { ocr: 'Screen OCR', audio: 'Audio input', asr: 'Speech recognition', update: 'Offline updates' }; const statuses = { ready: 'Ready', needs_configuration: 'Needs setup', unavailable: 'Unavailable' }; for (const name of ['ocr', 'audio', 'asr', 'update']) { const check = checks[name]; const item = document.createElement('li'); item.dataset.capability = name; item.className = `capability-${check?.status || 'unavailable'}`; item.textContent = `${labels[name]} · ${statuses[check?.status] || 'Unavailable'}${check?.code ? ` · ${check.code}` : ''}`; list.append(item); } const remoteTranscription = report?.configuration?.transcription?.remote === true; const needsAsr = checks.asr?.status === 'needs_configuration' && !remoteTranscription; const remoteAssistant = report?.configuration?.interviewAssistant?.mode === 'remote'; const remoteCoding = report?.configuration?.codingAssistant?.mode === 'remote'; status.textContent = remoteTranscription ? 'Remote model API transcription is active; audio leaves this device.' : needsAsr ? 'Local speech recognition needs configuration.' : report?.ok === true ? 'Local capabilities are ready.' : 'Some local capabilities need attention.'; $('privacy').textContent = remoteAssistant || remoteCoding || remoteTranscription ? 'Privacy indicator: selected text/audio sent to configured model API' : 'Privacy indicator: local mode'; $('coding-assistant-mode').textContent = remoteCoding ? 'Coding answer API configured · OCR text will be sent after each manual screen analysis.' : 'Coding answer API is not configured; OCR text will still be shown.'; hint.textContent = remoteTranscription ? 'Remote transcription sends bounded WAV segments to the configured API. Stop the session before changing model settings.' : needsAsr ? 'Set WHISPER_MODEL to a local model directory, then configure CODING_HELP_TRANSCRIPTION_URL for the loopback ASR service.' : remoteAssistant || remoteCoding ? 'Model APIs receive text only; raw audio and screenshots remain local.' : 'Use Refresh diagnostics after changing local dependencies or permissions.'; renderAsrSetup(report); }
@@ -105,8 +280,11 @@
   });
   $('history-refresh').addEventListener('click', refreshHistory);
   $('history-review-action').addEventListener('click', async () => { if (!state.selectedHistoryId) return; const button = $('history-review-action'); button.disabled = true; $('history-review-status').textContent = 'Building local review…'; const result = await call('session.review', { id: state.selectedHistoryId }); if (result?.review) renderReview(result.review); button.disabled = false; });
-  $('application-form').addEventListener('submit', async (event) => { event.preventDefault(); const result = await call('career.add-application', { company: $('career-company').value, role: $('career-role').value, stage: $('career-stage').value, nextAction: $('career-next-action').value }); if (result) { renderCareer(result); event.target.reset(); } });
-  $('offer-form').addEventListener('submit', async (event) => { event.preventDefault(); const result = await call('career.add-offer', { company: $('offer-company').value, role: $('offer-role').value, compensation: $('offer-compensation').value, deadline: $('offer-deadline').value }); if (result) { renderCareer(result); event.target.reset(); } });
+  $('application-form').addEventListener('submit', async (event) => { event.preventDefault(); const result = await call('career.add-application', { company: $('career-company').value, role: $('career-role').value, stage: $('career-stage').value, status: $('career-application-status').value, nextAction: $('career-next-action').value, nextActionAt: $('career-next-action-at').value }); if (result) { renderCareerDetails(result); event.target.reset(); } });
+  $('offer-form').addEventListener('submit', async (event) => { event.preventDefault(); const result = await call('career.add-offer', { applicationId: $('offer-application-id').value, company: $('offer-company').value, role: $('offer-role').value, compensation: $('offer-compensation').value, location: $('offer-location').value, deadline: $('offer-deadline').value, status: $('offer-status').value }); if (result) { renderCareerDetails(result); event.target.reset(); } });
+  $('offer-application-id').addEventListener('change', () => { const application = state.career.applications.find((item) => item.id === $('offer-application-id').value); if (!application) return; if (!$('offer-company').value.trim()) $('offer-company').value = application.company || ''; if (!$('offer-role').value.trim()) $('offer-role').value = application.role || ''; });
+  $('career-edit-form').addEventListener('submit', async (event) => { event.preventDefault(); const kind = $('career-edit-kind').value; const id = $('career-edit-id').value; const button = $('career-edit-save'); button.disabled = true; $('career-editor-status').textContent = 'Saving locally…'; const payload = kind === 'application' ? { company: $('career-edit-company').value, role: $('career-edit-role').value, stage: $('career-edit-stage').value, status: $('career-edit-application-status').value, url: $('career-edit-url').value, nextAction: $('career-edit-next-action').value, nextActionAt: $('career-edit-next-action-at').value, notes: $('career-edit-application-notes').value } : { applicationId: $('career-edit-offer-application-id').value, company: $('career-edit-offer-company').value, role: $('career-edit-offer-role').value, compensation: $('career-edit-compensation').value, location: $('career-edit-location').value, deadline: $('career-edit-deadline').value, status: $('career-edit-offer-status').value, notes: $('career-edit-offer-notes').value }; const result = await call(kind === 'application' ? 'career.update-application' : 'career.update-offer', { id, ...payload }); button.disabled = false; if (result) { renderCareerDetails(result); closeCareerEditor(); } else $('career-editor-status').textContent = 'Could not save this record.'; });
+  $('career-edit-cancel').addEventListener('click', closeCareerEditor);
   $('history-export').addEventListener('click', () => { const selected = state.history.find((session) => session.id === state.selectedHistoryId); if (!selected) return; const blob = new Blob([JSON.stringify(selected, null, 2)], { type: 'application/json' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${selected.metadata?.title || selected.id}.json`; link.click(); URL.revokeObjectURL(link.href); });
   $('history-backup').addEventListener('click', async () => { const backup = await call('session.export'); if (!backup) return; const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `interviewcoder-session-backup-${backup.exportedAt?.slice(0, 10) || 'local'}.json`; link.click(); URL.revokeObjectURL(link.href); });
   $('history-import').addEventListener('click', async () => { const result = await call('session.import'); if (result?.ok) { state.selectedHistoryId = null; await refreshHistory(); error(''); } });

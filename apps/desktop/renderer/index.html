@@ -106,7 +106,61 @@
     </section>
     <section class="card diagnostics" aria-labelledby="capabilities-heading"><div class="card-heading"><div><p class="eyebrow">DIAGNOSTICS</p><h2 id="capabilities-heading">Local capabilities</h2></div><button id="capabilities-refresh" type="button" class="secondary">Refresh diagnostics</button></div><p id="capabilities-status" class="muted" role="status" aria-live="polite">Checking local capabilities…</p><ul id="capabilities-list" class="capability-list"><li class="empty">No diagnostics yet.</li></ul><p id="capabilities-hint" class="muted"></p><div id="asr-setup" class="asr-setup" aria-labelledby="asr-setup-heading"><div class="card-heading"><div><strong id="asr-setup-heading">Speech recognition setup</strong><p id="asr-mode" class="muted">No ASR diagnostics yet.</p></div><button id="asr-copy-command" type="button" class="secondary" disabled>Copy startup command</button></div><ul id="asr-config-list" class="capability-list"><li class="empty">No ASR setup details yet.</li></ul><code id="asr-command" class="asr-command" hidden></code><p id="asr-copy-status" class="muted" role="status" aria-live="polite"></p></div></section>
     <section class="card" aria-labelledby="history-heading"><div class="card-heading"><div><p class="eyebrow">HISTORY</p><h2 id="history-heading">Saved sessions</h2></div><div class="actions"><button id="history-refresh" type="button" class="secondary">Refresh</button><button id="history-review-action" type="button" class="secondary" disabled>Generate review</button><button id="history-export" type="button" class="secondary" disabled>Export JSON</button><button id="history-backup" type="button" class="secondary" disabled>Export backup</button><button id="history-import" type="button" class="secondary" disabled>Import backup</button><button id="history-delete" type="button" class="danger" disabled>Delete</button></div></div><ol id="history-list" class="event-list"><li class="empty">No saved sessions yet.</li></ol><pre id="history-detail" class="history-detail" hidden></pre><section id="history-review-panel" class="review-panel" hidden aria-labelledby="history-review-heading"><div class="card-heading"><div><strong id="history-review-heading">Interview review</strong><p id="history-review-status" class="muted">Local structured review</p></div><span id="review-overall" class="badge">—</span></div><ul id="review-score-list" class="capability-list"></ul><div class="review-columns"><div><strong>Strengths</strong><ul id="review-strengths" class="coding-answer-list"></ul></div><div><strong>Next practice</strong><ul id="review-improvements" class="coding-answer-list"></ul></div></div></section></section>
-    <section class="card career-board" aria-labelledby="career-heading"><div class="card-heading"><div><p class="eyebrow">CAREER BOARD</p><h2 id="career-heading">Applications and offers</h2></div><span id="career-status" class="muted">Stored locally</span></div><div class="career-columns"><form id="application-form" class="form-grid"><strong class="full">Add application</strong><label>Company<input id="career-company" required></label><label>Role<input id="career-role" required></label><label>Stage<select id="career-stage"><option value="applied">Applied</option><option value="screen">Screen</option><option value="onsite">Onsite</option><option value="offer">Offer</option><option value="rejected">Rejected</option></select></label><label>Next action<input id="career-next-action" placeholder="Send availability"></label><div class="actions"><button type="submit">Add application</button></div></form><form id="offer-form" class="form-grid"><strong class="full">Add offer</strong><label>Company<input id="offer-company" required></label><label>Role<input id="offer-role" required></label><label>Compensation<input id="offer-compensation" placeholder="$180k"></label><label>Deadline<input id="offer-deadline" type="date"></label><div class="actions"><button type="submit" class="secondary">Add offer</button></div></form></div><div class="career-columns career-lists"><div><strong>Applications</strong><ul id="application-list" class="career-list"><li class="empty">No applications yet.</li></ul></div><div><strong>Offers</strong><ul id="offer-list" class="career-list"><li class="empty">No offers yet.</li></ul></div></div></section>
+    <section class="card career-board" aria-labelledby="career-heading">
+      <div class="card-heading"><div><p class="eyebrow">CAREER BOARD</p><h2 id="career-heading">Applications and offers</h2></div><span id="career-status" class="muted">Stored locally</span></div>
+      <div class="career-columns">
+        <form id="application-form" class="form-grid">
+          <strong class="full">Add application</strong>
+          <label>Company<input id="career-company" required></label>
+          <label>Role<input id="career-role" required></label>
+          <label>Stage<select id="career-stage"><option value="applied">Applied</option><option value="screen">Screen</option><option value="onsite">Onsite</option><option value="offer">Offer</option><option value="rejected">Rejected</option></select></label>
+          <label>Status<select id="career-application-status"><option value="active">Active</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></label>
+          <label>Next action<input id="career-next-action" placeholder="Send availability"></label>
+          <label>Next action date<input id="career-next-action-at" type="date"></label>
+          <div class="actions"><button type="submit">Add application</button></div>
+        </form>
+        <form id="offer-form" class="form-grid">
+          <strong class="full">Add offer</strong>
+          <label class="full">Related application<select id="offer-application-id"><option value="">Standalone offer</option></select></label>
+          <label>Company<input id="offer-company" required></label>
+          <label>Role<input id="offer-role" required></label>
+          <label>Compensation<input id="offer-compensation" placeholder="$180k"></label>
+          <label>Location<input id="offer-location" placeholder="Remote or New York"></label>
+          <label>Deadline<input id="offer-deadline" type="date"></label>
+          <label>Status<select id="offer-status"><option value="considering">Considering</option><option value="accepted">Accepted</option><option value="declined">Declined</option><option value="expired">Expired</option></select></label>
+          <div class="actions"><button type="submit" class="secondary">Add offer</button></div>
+        </form>
+      </div>
+      <section id="career-editor" class="career-editor" hidden aria-labelledby="career-editor-heading">
+        <div class="card-heading"><div><strong id="career-editor-heading">Edit career record</strong><p id="career-editor-status" class="muted" role="status" aria-live="polite">Select an item to edit.</p></div><button id="career-edit-cancel" type="button" class="secondary">Cancel</button></div>
+        <form id="career-edit-form" class="form-grid">
+          <input id="career-edit-id" type="hidden">
+          <input id="career-edit-kind" type="hidden">
+          <div id="career-edit-application-fields" class="career-editor-fields">
+            <label>Company<input id="career-edit-company" required></label>
+            <label>Role<input id="career-edit-role" required></label>
+            <label>Stage<select id="career-edit-stage"><option value="applied">Applied</option><option value="screen">Screen</option><option value="onsite">Onsite</option><option value="offer">Offer</option><option value="rejected">Rejected</option></select></label>
+            <label>Status<select id="career-edit-application-status"><option value="active">Active</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></label>
+            <label>Job URL<input id="career-edit-url" type="url" placeholder="Job posting URL"></label>
+            <label>Next action<input id="career-edit-next-action" placeholder="Follow up with recruiter"></label>
+            <label>Next action date<input id="career-edit-next-action-at" type="date"></label>
+            <label class="full">Notes<textarea id="career-edit-application-notes" rows="3"></textarea></label>
+          </div>
+          <div id="career-edit-offer-fields" class="career-editor-fields" hidden>
+            <label class="full">Related application<select id="career-edit-offer-application-id"><option value="">Standalone offer</option></select></label>
+            <label>Company<input id="career-edit-offer-company" required></label>
+            <label>Role<input id="career-edit-offer-role" required></label>
+            <label>Compensation<input id="career-edit-compensation" placeholder="$180k"></label>
+            <label>Location<input id="career-edit-location" placeholder="Remote or New York"></label>
+            <label>Deadline<input id="career-edit-deadline" type="date"></label>
+            <label>Status<select id="career-edit-offer-status"><option value="considering">Considering</option><option value="accepted">Accepted</option><option value="declined">Declined</option><option value="expired">Expired</option></select></label>
+            <label class="full">Notes<textarea id="career-edit-offer-notes" rows="3"></textarea></label>
+          </div>
+          <div class="actions"><button id="career-edit-save" type="submit">Save changes</button></div>
+        </form>
+      </section>
+      <div class="career-columns career-lists"><div><strong>Applications</strong><ul id="application-list" class="career-list"><li class="empty">No applications yet.</li></ul></div><div><strong>Offers</strong><ul id="offer-list" class="career-list"><li class="empty">No offers yet.</li></ul></div></div>
+    </section>
     <section class="columns"><section class="card"><div class="card-heading"><h2>Transcript</h2><span id="transcription-label" class="muted">DEMO · no speech recognition</span></div><ol id="transcript" class="event-list"><li class="empty">No transcript events yet.</li></ol></section><section class="card"><div class="card-heading"><h2>Interview coach</h2><span class="muted">Local rules · optional model API</span></div><div class="manual-interview"><label>Ask a practice question<textarea id="interview-question" rows="3" placeholder="e.g. How would you design a reliable job queue?"></textarea></label><div class="actions"><button id="interview-ask" type="button">Get coaching</button><button id="interview-cancel" type="button" class="secondary" disabled>Stop</button></div><p id="interview-status" class="muted" role="status" aria-live="polite">Paste a question to practice without starting audio.</p></div><ol id="suggestions" class="event-list"><li class="empty">No coaching suggestions yet.</li></ol></section></section>
     <footer class="footer"><span>Local history stays on this device; configured model APIs receive only the inputs required by enabled features.</span><span id="privacy">Privacy indicator: local mode</span></footer>
   </main>

@@ -428,8 +428,13 @@ test('main exposes a local career board for applications and offers', async (t) 
   const applicationId = added.applications[0].id;
   const withOffer = await deps.router.dispatch('career.add-offer', { applicationId, company: 'Acme', role: 'Engineer', compensation: '$180k' }, context);
   assert.equal(withOffer.offers[0].compensation, '$180k');
-  const updated = await deps.router.dispatch('career.update-application', { id: applicationId, nextAction: 'Schedule onsite' }, context);
+  const updated = await deps.router.dispatch('career.update-application', { id: applicationId, nextAction: 'Schedule onsite', nextActionAt: '2027-01-15', status: 'paused' }, context);
   assert.equal(updated.applications[0].nextAction, 'Schedule onsite');
+  assert.equal(updated.applications[0].nextActionAt, '2027-01-15');
+  assert.equal(updated.applications[0].status, 'paused');
+  const updatedOffer = await deps.router.dispatch('career.update-offer', { id: withOffer.offers[0].id, status: 'accepted', location: 'Remote' }, context);
+  assert.equal(updatedOffer.offers[0].status, 'accepted');
+  assert.equal(updatedOffer.offers[0].location, 'Remote');
   const removed = await deps.router.dispatch('career.delete-application', { id: applicationId }, context);
   assert.deepEqual(removed.applications, []);
   assert.deepEqual(removed.offers, []);
