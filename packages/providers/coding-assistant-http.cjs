@@ -55,7 +55,7 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
   }
 
   const assistant = {
-    async analyze({ text, language, detection, knowledgeContext } = {}) {
+    async analyze({ text, language, detection, knowledgeContext, signal } = {}) {
       const problemText = String(text || '').trim();
       if (!problemText) throw new TypeError('Coding problem text is required.');
       const prompt = buildCodingPrompt(problemText, knowledgeContext);
@@ -65,11 +65,15 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
           messages: [{ role: 'user', content: prompt }],
           maxTokens: 2048,
           temperature: 0.2,
+          signal,
         });
         if (!result.ok) throw new Error(result.message || 'Coding assistant service unavailable.');
         return parseChatContent(result.text);
       }
       const controller = new AbortController();
+      const abortFromCaller = () => controller.abort(signal?.reason);
+      if (signal?.aborted) abortFromCaller();
+      else signal?.addEventListener?.('abort', abortFromCaller, { once: true });
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const body = openAiCompatible ? {
@@ -92,12 +96,13 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
         return unwrapCodingResponse(await response.json());
       } finally {
         clearTimeout(timer);
+        signal?.removeEventListener?.('abort', abortFromCaller);
       }
     },
     async analyzeStream({ text, language, detection, knowledgeContext, onDelta, signal } = {}) {
       const problemText = String(text || '').trim();
       if (!problemText) throw new TypeError('Coding problem text is required.');
-      if (typeof modelProvider?.stream !== 'function') return assistant.analyze({ text: problemText, language, detection, knowledgeContext });
+      if (typeof modelProvider?.stream !== 'function') return assistant.analyze({ text: problemText, language, detection, knowledgeContext, signal });
       const result = await modelProvider.stream({
         system: 'You are a coding interview assistant. Return a JSON object with title, summary, approach, code, language, complexity, edgeCases, and followUps. Do not include markdown fences around the JSON.',
         messages: [{ role: 'user', content: buildCodingPrompt(problemText, knowledgeContext) }],

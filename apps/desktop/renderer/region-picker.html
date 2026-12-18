@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Select OCR region</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { cursor: crosshair; user-select: none; background: rgba(7, 12, 22, .22); }
+    #selection { position: fixed; display: none; border: 2px solid #78a6ff; background: rgba(120, 166, 255, .12); box-shadow: 0 0 0 9999px rgba(7, 12, 22, .28), 0 0 0 1px rgba(255, 255, 255, .45) inset; pointer-events: none; }
+    #hint { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 14px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 10px; background: rgba(7, 12, 22, .86); color: #f5f7fb; font-size: 13px; letter-spacing: .01em; pointer-events: none; }
+    #hint strong { color: #b9d0ff; }
+  </style>
+</head>
+<body>
+  <div id="hint"><strong>Drag</strong> over the interview question · release to recognize · <strong>Esc</strong> to cancel</div>
+  <div id="selection" aria-hidden="true"></div>
+  <script src="./region-picker.js"></script>
+</body>
+</html>

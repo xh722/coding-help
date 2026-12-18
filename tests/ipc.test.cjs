@@ -8,11 +8,13 @@ test('allowlist contains every renderer command', () => {
   assert.deepEqual(COMMANDS, [
     'auth.login', 'auth.logout', 'auth.get-session',
     'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
-    'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
+    'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.review', 'session.delete', 'session.export', 'session.import', 'capability.get-dashboard', 'resume.optimize',
     'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
+    'career.get-board', 'career.add-application', 'career.update-application', 'career.delete-application', 'career.add-offer', 'career.update-offer', 'career.delete-offer',
     'interview.suggest', 'suggestion.cancel',
-    'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region',
+    'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region', 'capture.pick-ocr-region', 'capture.region-selected', 'capture.region-cancel',
     'coding.analyze-text', 'coding.cancel',
+    'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'window.toggle-boss-key', 'window.show-dashboard',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
     'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
     'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
@@ -55,6 +57,16 @@ test('knowledge commands validate safe bounded payloads', () => {
   assert.equal(validateCommand('knowledge.set-enabled', { enabled: 'yes' }).ok, false);
 });
 
+test('career commands validate safe bounded payloads', () => {
+  assert.equal(validateCommand('career.get-board', {}).ok, true);
+  assert.equal(validateCommand('career.add-application', { company: 'Acme', role: 'Engineer' }).ok, true);
+  assert.equal(validateCommand('career.add-application', { company: '', role: 'Engineer' }).ok, true);
+  assert.equal(validateCommand('career.update-application', { id: 'app-1', stage: 'offer' }).ok, true);
+  assert.equal(validateCommand('career.delete-application', {}).ok, false);
+  assert.equal(validateCommand('career.add-offer', { company: 'Acme', role: 'Engineer' }).ok, true);
+  assert.equal(validateCommand('career.delete-offer', {}).ok, false);
+});
+
 test('region OCR validates a bounded display rectangle', () => {
   assert.equal(validateCommand('capture.ocr-region', { x: 0, y: 0, width: 640, height: 360 }).ok, true);
   assert.equal(validateCommand('capture.ocr-region', { x: -1, y: 0, width: 640, height: 360 }).ok, false);
@@ -62,10 +74,33 @@ test('region OCR validates a bounded display rectangle', () => {
   assert.equal(validateCommand('capture.ocr-region', { x: 0, y: 0, width: 20000, height: 360 }).ok, false);
 });
 
+test('region picker commands validate only bounded selections', () => {
+  assert.equal(validateCommand('capture.pick-ocr-region', {}).ok, true);
+  assert.equal(validateCommand('capture.region-cancel', {}).ok, true);
+  assert.equal(validateCommand('capture.region-selected', { x: 12, y: 24, width: 320, height: 180 }).ok, true);
+  assert.equal(validateCommand('capture.region-selected', { x: -1, y: 24, width: 320, height: 180 }).ok, false);
+});
+
 test('edited Coding text validates a bounded prompt', () => {
   assert.equal(validateCommand('coding.analyze-text', { text: 'Solve this array problem.' }).ok, true);
   assert.equal(validateCommand('coding.analyze-text', { text: '   ' }).ok, false);
   assert.equal(validateCommand('coding.analyze-text', { text: 'x'.repeat(32769) }).ok, false);
+});
+
+test('capability and resume commands validate bounded payloads', () => {
+  assert.equal(validateCommand('capability.get-dashboard', {}).ok, true);
+  assert.equal(validateCommand('resume.optimize', { text: 'resume' }).ok, true);
+  assert.equal(validateCommand('resume.optimize', { text: '   ' }).ok, false);
+  assert.equal(validateCommand('resume.optimize', { text: 'x'.repeat(30001) }).ok, false);
+});
+
+test('desktop privacy commands validate strict payloads', () => {
+  assert.equal(validateCommand('privacy.get-status', {}).ok, true);
+  assert.equal(validateCommand('privacy.set-shared-stealth', { enabled: true }).ok, true);
+  assert.equal(validateCommand('privacy.set-shared-stealth', { enabled: 'yes' }).ok, false);
+  assert.equal(validateCommand('privacy.set-minimize-to-tray', { enabled: true }).ok, true);
+  assert.equal(validateCommand('window.toggle-boss-key', {}).ok, true);
+  assert.equal(validateCommand('window.show-dashboard', {}).ok, true);
 });
 
 test('manual interview commands validate question text and language', () => {

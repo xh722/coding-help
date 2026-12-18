@@ -3,11 +3,14 @@
 const COMMANDS = Object.freeze([
   'auth.login', 'auth.logout', 'auth.get-session',
   'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
-  'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.delete', 'session.export', 'session.import',
+  'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.review', 'session.delete', 'session.export', 'session.import',
+  'capability.get-dashboard', 'resume.optimize',
   'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
+  'career.get-board', 'career.add-application', 'career.update-application', 'career.delete-application', 'career.add-offer', 'career.update-offer', 'career.delete-offer',
   'interview.suggest', 'suggestion.cancel',
-  'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region',
+  'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region', 'capture.pick-ocr-region', 'capture.region-selected', 'capture.region-cancel',
   'coding.analyze-text', 'coding.cancel',
+  'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'window.toggle-boss-key', 'window.show-dashboard',
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
   'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
   'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
@@ -18,8 +21,8 @@ const schemas = {
   'auth.logout': { required: [], fields: {} },
   'auth.get-session': { required: [], fields: {} },
   'settings.get-model': { required: [], fields: {} },
-  'settings.test-model': { required: ['endpoint', 'model'], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string' } },
-  'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string' } },
+  'settings.test-model': { required: ['endpoint', 'model'], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array' } },
+  'settings.save-model': { required: [], fields: { endpoint: 'string', apiKey: 'string', model: 'string', protocol: 'string', alternates: 'array' } },
   'settings.clear-model': { required: [], fields: {} },
   'session.start': { required: ['title'], fields: { title: 'string', language: 'string', notes: 'string' } },
   'session.pause': { required: [], fields: {} },
@@ -27,15 +30,25 @@ const schemas = {
   'session.stop': { required: [], fields: {} },
   'session.get-current': { required: [], fields: {} },
   'session.list': { required: [], fields: {} },
+  'session.review': { required: [], fields: { id: 'string' } },
   'session.delete': { required: ['id'], fields: { id: 'string' } },
   'session.export': { required: [], fields: {} },
   'session.import': { required: [], fields: {} },
+  'capability.get-dashboard': { required: [], fields: {} },
+  'resume.optimize': { required: ['text'], fields: { text: 'string', targetRole: 'string' } },
   'knowledge.list': { required: [], fields: {} },
   'knowledge.import': { required: [], fields: {} },
   'knowledge.delete': { required: ['id'], fields: { id: 'string' } },
   'knowledge.search': { required: ['query'], fields: { query: 'string', limit: 'number' } },
   'knowledge.get-settings': { required: [], fields: {} },
   'knowledge.set-enabled': { required: ['enabled'], fields: { enabled: 'boolean' } },
+  'career.get-board': { required: [], fields: {} },
+  'career.add-application': { required: ['company', 'role'], fields: { company: 'string', role: 'string', stage: 'string', status: 'string', url: 'string', nextAction: 'string', nextActionAt: 'string', notes: 'string' } },
+  'career.update-application': { required: ['id'], fields: { id: 'string', company: 'string', role: 'string', stage: 'string', status: 'string', url: 'string', nextAction: 'string', nextActionAt: 'string', notes: 'string' } },
+  'career.delete-application': { required: ['id'], fields: { id: 'string' } },
+  'career.add-offer': { required: ['company', 'role'], fields: { applicationId: 'string', company: 'string', role: 'string', compensation: 'string', location: 'string', deadline: 'string', status: 'string', notes: 'string' } },
+  'career.update-offer': { required: ['id'], fields: { id: 'string', applicationId: 'string', company: 'string', role: 'string', compensation: 'string', location: 'string', deadline: 'string', status: 'string', notes: 'string' } },
+  'career.delete-offer': { required: ['id'], fields: { id: 'string' } },
   'interview.suggest': { required: ['text'], fields: { text: 'string', language: 'string' } },
   'suggestion.cancel': { required: [], fields: {} },
   'audio.select-file': { required: [], fields: {} },
@@ -54,8 +67,16 @@ const schemas = {
   'capture.take-screenshot': { required: [], fields: { displayId: 'string' } },
   'capture.ocr-screen': { required: [], fields: {} },
   'capture.ocr-region': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
+  'capture.pick-ocr-region': { required: [], fields: {} },
+  'capture.region-selected': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
+  'capture.region-cancel': { required: [], fields: {} },
   'coding.analyze-text': { required: ['text'], fields: { text: 'string', language: 'string' } },
   'coding.cancel': { required: [], fields: {} },
+  'privacy.get-status': { required: [], fields: {} },
+  'privacy.set-shared-stealth': { required: ['enabled'], fields: { enabled: 'boolean' } },
+  'privacy.set-minimize-to-tray': { required: ['enabled'], fields: { enabled: 'boolean' } },
+  'window.toggle-boss-key': { required: [], fields: {} },
+  'window.show-dashboard': { required: [], fields: {} },
   'overlay.set-visible': { required: ['visible'], fields: { visible: 'boolean' } },
   'overlay.set-bounds': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
   'capabilities.get': { required: [], fields: { deep: 'boolean' } },
@@ -84,7 +105,7 @@ function validateCommand(name, payload) {
     if (!Object.prototype.hasOwnProperty.call(schema.fields, key)) return { ok: false, error: `Unknown payload field: ${key}` };
     const type = schema.fields[key];
     const value = payload[key];
-    const valid = type === 'pcm' ? value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= 16384 && value.byteLength % 2 === 0 : typeof value === type && (type !== 'number' || Number.isFinite(value));
+    const valid = type === 'pcm' ? value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= 16384 && value.byteLength % 2 === 0 : type === 'array' ? Array.isArray(value) : typeof value === type && (type !== 'number' || Number.isFinite(value));
     if (!valid) {
       return { ok: false, error: `${key} must be a ${type}` };
     }
@@ -95,8 +116,9 @@ function validateCommand(name, payload) {
   if (name === 'knowledge.search' && !payload.query.trim()) return { ok: false, error: 'query must not be empty' };
   if (name === 'knowledge.delete' && !payload.id.trim()) return { ok: false, error: 'id must not be empty' };
   if (name === 'interview.suggest' && (!payload.text.trim() || payload.text.length > 8000)) return { ok: false, error: 'text must contain 1 to 8000 characters' };
-  if (name === 'capture.ocr-region' && (payload.x < 0 || payload.y < 0 || payload.width <= 0 || payload.height <= 0 || payload.x > 10000 || payload.y > 10000 || payload.width > 10000 || payload.height > 10000)) return { ok: false, error: 'region must be a positive bounded rectangle' };
+  if (['capture.ocr-region', 'capture.region-selected'].includes(name) && (payload.x < 0 || payload.y < 0 || payload.width <= 0 || payload.height <= 0 || payload.x > 10000 || payload.y > 10000 || payload.width > 10000 || payload.height > 10000)) return { ok: false, error: 'region must be a positive bounded rectangle' };
   if (name === 'coding.analyze-text' && (!payload.text.trim() || payload.text.length > 32768)) return { ok: false, error: 'text must contain 1 to 32768 characters' };
+  if (name === 'resume.optimize' && (!payload.text.trim() || payload.text.length > 30000)) return { ok: false, error: 'text must contain 1 to 30000 characters' };
   return { ok: true, value: { ...payload } };
 }
 

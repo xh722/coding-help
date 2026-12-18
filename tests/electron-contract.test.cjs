@@ -194,6 +194,66 @@ test('main composes transcription events and enforces secure windows', async (t)
   assert.deepEqual(created[0].options.webPreferences, { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: require('node:path').join(require('node:path').dirname(__dirname), 'apps/desktop/preload/index.cjs') });
 });
 
+test('main opens a transparent primary-display picker and routes a selected region into OCR', async (t) => {
+  const { EventEmitter } = require('node:events');
+  const { pathToFileURL } = require('node:url');
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const created = [];
+  let crop;
+  class FakeWindow extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.destroyed = false;
+      this.visible = Boolean(options.show);
+      this.webContents = new EventEmitter();
+      this.webContents.id = created.length + 1;
+      this.webContents.mainFrame = {};
+      this.webContents.getURL = () => this.url;
+      this.webContents.send = () => {};
+      this.webContents.setWindowOpenHandler = () => {};
+      created.push(this);
+    }
+    loadFile(file) { this.url = pathToFileURL(file).href; return Promise.resolve(); }
+    isDestroyed() { return this.destroyed; }
+    show() { this.visible = true; }
+    hide() { this.visible = false; }
+    focus() { this.focused = true; }
+    close() { this.destroyed = true; this.emit('closed'); }
+    setContentProtection() {}
+  }
+  const electron = { BrowserWindow: FakeWindow };
+  const screen = { getPrimaryDisplay: () => ({ id: 'display-1', bounds: { x: 0, y: 0, width: 800, height: 600 } }) };
+  const desktopCapturer = { getSources: async () => [{ display_id: 'display-1', thumbnail: {
+    getSize: () => ({ width: 800, height: 600 }),
+    crop: (value) => { crop = value; return { toPNG: () => Buffer.from('png') }; },
+  } }] };
+  const deps = createAppDependencies({ electron, screen, desktopCapturer, screenOcr: { recognize: async () => ({ ok: true, text: 'Two sum', language: 'en', chars: 7 }) } });
+  deps.createWindows();
+  let handler;
+  deps.registerIpc({ handle: (_channel, callback) => { handler = callback; } });
+  const invoke = (sender, command, payload = {}) => handler({ sender, senderFrame: sender.mainFrame }, command, payload);
+  const dashboard = deps.windows.dashboard;
+  const started = await invoke(dashboard.webContents, 'capture.pick-ocr-region');
+  assert.deepEqual(started, { ok: true, started: true, bounds: { x: 0, y: 0, width: 800, height: 600 } });
+  const picker = deps.windows.regionPicker;
+  assert.equal(picker.options.transparent, true);
+  assert.equal(picker.options.frame, false);
+  assert.equal(picker.options.alwaysOnTop, true);
+  assert.equal(picker.url.endsWith('/region-picker.html'), true);
+  assert.deepEqual(await invoke(dashboard.webContents, 'capture.region-selected', { x: 0, y: 0, width: 100, height: 100 }), { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } });
+  const selected = await invoke(picker.webContents, 'capture.region-selected', { x: 12, y: 24, width: 320, height: 180 });
+  assert.equal(selected.ok, true);
+  assert.equal(selected.text, 'Two sum');
+  assert.deepEqual(crop, { x: 12, y: 24, width: 320, height: 180 });
+  assert.equal(deps.windows.regionPicker, null);
+  const restarted = await invoke(dashboard.webContents, 'capture.pick-ocr-region');
+  assert.equal(restarted.ok, true);
+  const cancelled = await invoke(deps.windows.regionPicker.webContents, 'capture.region-cancel');
+  assert.deepEqual(cancelled, { ok: true, cancelled: true });
+  t.after(() => deps.shutdown());
+});
+
 test('main imports PDF knowledge through the cross-platform text extractor', async (t) => {
   const fs = require('node:fs');
   const os = require('node:os');
@@ -294,6 +354,85 @@ test('main saves model settings without exposing the API key and applies them im
   assert.equal(request.options.headers.authorization, 'Bearer secret-key');
   assert.equal(request.body.type, 'coding-assistant');
   assert.equal(stored.apiKey, 'secret-key');
+});
+
+test('main runs configured alternate Coding models in parallel and broadcasts a redacted comparison', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const events = [];
+  const calls = [];
+  const deps = createAppDependencies({
+    modelSettingsStore: { read: () => null, write: () => {} },
+    codingAssistantFetch: async (url, options) => {
+      calls.push(url);
+      const body = JSON.parse(options.body);
+      return new Response(JSON.stringify({ summary: `answer from ${body.model}`, code: `return '${body.model}';` }), { status: 200 });
+    },
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+  const context = { source: 'renderer', windowId: 1 };
+  const saved = await deps.router.dispatch('settings.save-model', {
+    endpoint: 'https://primary.example/v1/coding', apiKey: 'primary-secret', model: 'primary',
+    alternates: [{ endpoint: 'https://alternate.example/v1/coding', apiKey: 'alternate-secret', model: 'alternate' }],
+  }, context);
+  assert.equal(saved.alternates[0].model, 'alternate');
+  const result = await deps.router.dispatch('coding.analyze-text', { text: 'Given an array. Input and output. Constraints: n <= 10^5.', language: 'javascript' }, context);
+  assert.equal(result.answer.summary, 'answer from primary');
+  const comparison = events.find((event) => event.type === 'coding-answer.comparison');
+  assert.equal(comparison.variants.length, 2);
+  assert.deepEqual(comparison.variants.map((variant) => variant.model).sort(), ['alternate', 'primary']);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(JSON.stringify(comparison), /secret/);
+});
+
+test('main returns a structured review for a saved session without transcript text', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const deps = createAppDependencies({
+    auth: { getSession: () => ({ accessToken: 'token' }) },
+    sessionApi: { list: async () => [{ id: 'saved-1', metadata: { title: 'Practice' }, startedAt: 100, stoppedAt: 500, events: [{ type: 'transcript.final', text: 'private question', timestamp: 200 }, { type: 'interview.question-detected', category: 'technical', timestamp: 201 }] }] },
+  });
+  t.after(() => deps.shutdown());
+  const result = await deps.router.dispatch('session.review', { id: 'saved-1' }, { source: 'renderer', windowId: 1 });
+  assert.equal(result.ok, true);
+  assert.equal(result.review.sessionId, 'saved-1');
+  assert.equal(result.review.questionCount, 1);
+  assert.doesNotMatch(JSON.stringify(result), /private question/);
+  const missing = await deps.router.dispatch('session.review', { id: 'missing' }, { source: 'renderer', windowId: 1 });
+  assert.deepEqual(missing, { ok: false, error: { code: 'SESSION_NOT_FOUND', message: 'Session was not found.' } });
+});
+
+test('main exposes capability trends and in-memory resume optimization', async (t) => {
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    session: { getSnapshot: () => ({ id: 'current', metadata: { title: 'Practice' }, startedAt: 1, stoppedAt: 2, events: [{ type: 'transcript.final', text: 'private answer' }, { type: 'interview.question-detected', category: 'behavioral' }] }), start() {}, pause() {}, resume() {}, stop() {}, subscribe() { return () => {}; } },
+  });
+  t.after(() => deps.shutdown());
+  const context = { source: 'renderer', windowId: 1 };
+  const dashboard = await deps.router.dispatch('capability.get-dashboard', {}, context);
+  assert.equal(dashboard.ok, true);
+  assert.equal(dashboard.dashboard.sessionCount, 1);
+  assert.equal(JSON.stringify(dashboard).includes('private answer'), false);
+  const resume = await deps.router.dispatch('resume.optimize', { text: '- Built API\n- Reduced latency by 40%', targetRole: 'Backend Engineer' }, context);
+  assert.equal(resume.ok, true);
+  assert.equal(resume.metricsCount, 1);
+  assert.equal(resume.score > 0, true);
+});
+
+test('main exposes a local career board for applications and offers', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const deps = createAppDependencies({ careerPath: null, careerIdFactory: (() => { let value = 0; return () => `career-${++value}`; })() });
+  t.after(() => deps.shutdown());
+  const context = { source: 'renderer', windowId: 1 };
+  const added = await deps.router.dispatch('career.add-application', { company: 'Acme', role: 'Engineer', stage: 'screen' }, context);
+  assert.equal(added.ok, true);
+  assert.equal(added.applications[0].company, 'Acme');
+  const applicationId = added.applications[0].id;
+  const withOffer = await deps.router.dispatch('career.add-offer', { applicationId, company: 'Acme', role: 'Engineer', compensation: '$180k' }, context);
+  assert.equal(withOffer.offers[0].compensation, '$180k');
+  const updated = await deps.router.dispatch('career.update-application', { id: applicationId, nextAction: 'Schedule onsite' }, context);
+  assert.equal(updated.applications[0].nextAction, 'Schedule onsite');
+  const removed = await deps.router.dispatch('career.delete-application', { id: applicationId }, context);
+  assert.deepEqual(removed.applications, []);
+  assert.deepEqual(removed.offers, []);
 });
 
 test('main tests model settings without persisting and reuses only the saved key when input is blank', async (t) => {
@@ -431,6 +570,52 @@ test('main OCR rejects concurrent work and permits a later request', async (t) =
   assert.equal(calls, 1);
 });
 
+test('main compares configured coding models even when one alternate fails', async (t) => {
+  const events = [];
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    modelSettingsStore: { read: () => ({ endpoint: 'https://primary.example.test/v1/coding', model: 'primary', protocol: 'auto', alternates: [{ endpoint: 'https://alternate.example.test/v1/coding', model: 'alternate', protocol: 'auto' }] }) },
+    codingAssistantFetch: async (url) => {
+      if (String(url).includes('alternate')) throw new Error('alternate unavailable');
+      return new Response(JSON.stringify({ output: { summary: 'Use a set.', code: 'solve();' } }), { status: 200 });
+    },
+    clock: () => 100,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const result = await deps.router.dispatch('coding.analyze-text', { text: 'Given an array, return the duplicate. Input and output are defined. Constraints: n <= 100.' }, { source: 'renderer', windowId: 1 });
+  assert.equal(result.answer.ok, true);
+  const comparison = events.find((event) => event.type === 'coding-answer.comparison');
+  assert.equal(comparison.variants.length, 2);
+  assert.equal(comparison.variants[0].model, 'primary');
+  assert.equal(comparison.variants[1].model, 'alternate');
+  assert.equal(comparison.variants[1].code, 'CODING_ASSISTANT_UNAVAILABLE');
+});
+
+test('main cancellation aborts the primary and all alternate coding requests', async (t) => {
+  const events = [];
+  const signals = [];
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    modelSettingsStore: { read: () => ({ endpoint: 'https://primary.example.test/v1/coding', model: 'primary', protocol: 'auto', alternates: [{ endpoint: 'https://alternate.example.test/v1/coding', model: 'alternate', protocol: 'auto' }] }) },
+    codingAssistantFetch: async (_url, options) => {
+      signals.push(options.signal);
+      await new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
+      return new Response('{}', { status: 200 });
+    },
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const pending = deps.router.dispatch('coding.analyze-text', { text: 'Given an array, return the duplicate. Input and output are defined. Constraints: n <= 100.' }, { source: 'renderer', windowId: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(signals.length, 2);
+  assert.deepEqual(await deps.router.dispatch('coding.cancel', {}, { source: 'renderer', windowId: 1 }), { ok: true, cancelled: true });
+  const result = await pending;
+  assert.equal(result.answer.code, 'CODING_ASSISTANT_CANCELLED');
+  assert.equal(signals.every((signal) => signal.aborted), true);
+  assert.deepEqual(events.map((event) => event.type), ['coding-answer.started', 'coding-answer.failed']);
+});
+
 test('main OCR clears in-flight state after failure so the next request can run', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const events = [];
@@ -506,6 +691,159 @@ test('main registers and unregisters the screen OCR shortcut', () => {
   assert.equal(deps.registerScreenOcrShortcut(globalShortcut), false);
   deps.unregisterScreenOcrShortcut(globalShortcut);
   assert.equal(unregistered, 'CommandOrControl+Shift+O');
+});
+
+test('desktop shell protects windows and toggles Boss Key visibility', async (t) => {
+  const calls = [];
+  class FakeWindow {
+    constructor(options) {
+      this.options = options;
+      this.visible = Boolean(options.show);
+      this.contentProtection = null;
+      this.handlers = new Map();
+      this.webContents = {
+        on: () => {},
+        setWindowOpenHandler: () => {},
+        getURL: () => 'file:///dashboard',
+      };
+    }
+    isDestroyed() { return false; }
+    loadFile() { return Promise.resolve(); }
+    on(name, handler) { this.handlers.set(name, handler); }
+    setContentProtection(enabled) { this.contentProtection = enabled; calls.push({ type: 'content-protection', enabled }); }
+    show() { this.visible = true; calls.push({ type: 'show' }); }
+    hide() { this.visible = false; calls.push({ type: 'hide' }); }
+    focus() { calls.push({ type: 'focus' }); }
+  }
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    platform: 'win32',
+    electron: { BrowserWindow: FakeWindow },
+    shellSettingsStore: {
+      read: () => ({ sharedStealth: true, minimizeToTray: true }),
+      write: (settings) => settings,
+    },
+  });
+  t.after(() => deps.shutdown());
+  const windows = deps.createWindows();
+  assert.equal(windows.dashboard.contentProtection, true);
+  assert.equal(windows.overlay.contentProtection, true);
+  assert.equal(deps.getShellStatus().sharedStealth, true);
+  const hidden = await deps.router.dispatch('window.toggle-boss-key', {}, { source: 'renderer', windowId: 1 });
+  assert.deepEqual(hidden, { ok: true, hidden: true });
+  assert.equal(windows.dashboard.visible, false);
+  assert.equal(windows.overlay.visible, false);
+  const shown = await deps.router.dispatch('window.toggle-boss-key', {}, { source: 'renderer', windowId: 1 });
+  assert.deepEqual(shown, { ok: true, hidden: false });
+  assert.equal(windows.dashboard.visible, true);
+  assert.equal(windows.overlay.visible, true);
+  const privacy = await deps.router.dispatch('privacy.set-shared-stealth', { enabled: false }, { source: 'renderer', windowId: 1 });
+  assert.equal(privacy.ok, true);
+  assert.equal(privacy.sharedStealth, false);
+  assert.equal(windows.dashboard.contentProtection, false);
+  assert.equal(windows.overlay.contentProtection, false);
+  assert.equal(calls.filter((call) => call.type === 'content-protection').length >= 4, true);
+});
+
+test('desktop shell registers the OCR, Boss Key and overlay shortcuts', () => {
+  const registered = new Map();
+  const globalShortcut = {
+    register: (accelerator, callback) => { registered.set(accelerator, callback); return true; },
+    unregister: (accelerator) => registered.delete(accelerator),
+  };
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({ platform: 'win32' });
+  try {
+    assert.deepEqual(deps.registerDesktopShortcuts(globalShortcut), [
+      'CommandOrControl+Shift+O',
+      'CommandOrControl+Shift+H',
+      'CommandOrControl+Shift+T',
+    ]);
+    assert.equal(registered.size, 3);
+    registered.get('CommandOrControl+Shift+H')();
+    assert.equal(deps.getShellStatus().bossKeyHidden, true);
+    registered.get('CommandOrControl+Shift+H')();
+    assert.equal(deps.getShellStatus().bossKeyHidden, false);
+  } finally {
+    deps.shutdown();
+  }
+});
+
+test('desktop shell protects the temporary OCR region picker from sharing', async () => {
+  class FakeWindow {
+    constructor(options) { this.visible = Boolean(options.show); this.contentProtection = null; this.webContents = { on: () => {}, setWindowOpenHandler: () => {}, getURL: () => 'file:///region-picker' }; }
+    isDestroyed() { return false; }
+    loadFile() { return Promise.resolve(); }
+    on() {}
+    setContentProtection(enabled) { this.contentProtection = enabled; }
+    show() { this.visible = true; }
+    hide() { this.visible = false; }
+    focus() {}
+  }
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    platform: 'win32',
+    electron: { BrowserWindow: FakeWindow },
+    screen: { getPrimaryDisplay: () => ({ bounds: { x: 0, y: 0, width: 1280, height: 720 } }) },
+    shellSettingsStore: { read: () => ({ sharedStealth: true, minimizeToTray: true }), write: (settings) => settings },
+  });
+  try {
+    deps.createWindows();
+    assert.equal((await deps.router.dispatch('capture.pick-ocr-region', {}, { source: 'renderer', windowId: 1 })).started, true);
+    assert.equal(deps.windows.regionPicker.contentProtection, true);
+    assert.equal(deps.getShellStatus().sharedStealthApplied, true);
+  } finally {
+    deps.shutdown();
+  }
+});
+
+test('desktop tray exposes safe recovery and privacy actions', () => {
+  let menuTemplate;
+  let quitRequested = false;
+  class FakeTray {
+    constructor(icon) { this.icon = icon; }
+    setToolTip(value) { this.tooltip = value; }
+    setContextMenu(menu) { this.menu = menu; }
+    on(name, handler) { this.handler = handler; this.eventName = name; }
+    destroy() { this.destroyed = true; }
+  }
+  const electron = {
+    Tray: FakeTray,
+    nativeImage: { createFromDataURL: () => ({ isEmpty: () => false }) },
+    Menu: { buildFromTemplate: (template) => { menuTemplate = template; return { template }; } },
+  };
+  const main = require('../apps/desktop/main/index.cjs');
+  const deps = main.createAppDependencies({ platform: 'win32' });
+  try {
+    const state = main.createDesktopTray(electron, deps, () => { quitRequested = true; });
+    assert.equal(state.tray.tooltip, 'InterviewCoder Local Rebuild');
+    assert.equal(menuTemplate.some((item) => item.label === 'Hide from screen sharing'), true);
+    menuTemplate.find((item) => item.label === 'Quit InterviewCoder').click();
+    assert.equal(quitRequested, true);
+  } finally {
+    deps.shutdown();
+  }
+});
+
+test('main automatically detects interview question category before coaching', async (t) => {
+  const events = [];
+  const transcription = {
+    start(options) { this.emit = options.emit; },
+    pause() {},
+    resume() {},
+    stop() {},
+  };
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    transcription,
+    suggestions: { suggest: (text, context) => ({ text: `coach:${text}`, category: context.detection.category }) },
+    clock: () => 10,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+  await deps.router.dispatch('session.start', { title: 'Question detection' }, { source: 'renderer', windowId: 1 });
+  transcription.emit({ type: 'transcript.final', text: 'Tell me about a difficult project you led.', timestamp: 11 });
+  await deps.router.dispatch('session.stop', {}, { source: 'renderer', windowId: 1 });
+  const detected = events.find((event) => event.type === 'interview.question-detected');
+  assert.equal(detected.category, 'behavioral');
+  assert.equal(detected.label, '行为题');
+  assert.equal(events.find((event) => event.type === 'suggestion').category, 'behavioral');
 });
 
 test('main wires audio lifecycle and chunks into transcription idempotently', async () => {

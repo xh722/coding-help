@@ -44,3 +44,24 @@ test('model settings store writes atomically with restrictive permissions', () =
   assert.deepEqual(store.read(), { endpoint: 'https://model.example', apiKey: 'secret', model: 'coder', protocol: 'openai-responses' });
   assert.deepEqual(JSON.parse(fs.files.get('/tmp/model-settings.json')), { version: 1, settings: { endpoint: 'https://model.example', apiKey: 'secret', model: 'coder', protocol: 'openai-responses' } });
 });
+
+test('model settings normalize and redact bounded alternate model profiles', () => {
+  const normalized = normalizeModelSettings({
+    endpoint: 'https://primary.example/v1',
+    model: 'primary',
+    alternates: [
+      { endpoint: 'https://second.example/v1', apiKey: 'second-secret', model: 'second', protocol: 'openai-chat' },
+      { endpoint: 'https://third.example/messages', model: 'third', protocol: 'anthropic-messages' },
+    ],
+  });
+  assert.equal(normalized.alternates.length, 2);
+  assert.equal(normalized.alternates[0].apiKey, 'second-secret');
+  assert.deepEqual(publicModelSettings(normalized), {
+    endpoint: 'https://primary.example/v1', model: 'primary', protocol: 'auto', configured: true, hasApiKey: false,
+    alternates: [
+      { endpoint: 'https://second.example/v1', model: 'second', protocol: 'openai-chat', configured: true, hasApiKey: true },
+      { endpoint: 'https://third.example/messages', model: 'third', protocol: 'anthropic-messages', configured: true, hasApiKey: false },
+    ],
+  });
+  assert.throws(() => normalizeModelSettings({ endpoint: 'https://primary.example', alternates: Array.from({ length: 4 }, (_, index) => ({ endpoint: `https://alt-${index}.example`, model: 'model' })) }), /at most 3/);
+});

@@ -124,3 +124,20 @@ test('coding assistant rejects invalid endpoints and empty prompts', async () =>
   const assistant = createHttpCodingAssistant({ endpoint: 'https://assistant.example.test/v1/coding' });
   await assert.rejects(() => assistant.analyze({ text: '   ' }), /problem text/i);
 });
+
+test('coding assistant forwards cancellation to an OpenAI-compatible legacy endpoint', async () => {
+  const controller = new AbortController();
+  let requestSignal;
+  const assistant = createHttpCodingAssistant({
+    endpoint: 'https://assistant.example.test/v1/coding',
+    fetchImpl: async (_url, options) => {
+      requestSignal = options.signal;
+      await new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
+      return new Response('{}', { status: 200 });
+    },
+  });
+  const pending = assistant.analyze({ text: 'Given an array, return the duplicate.', signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, (error) => error?.name === 'AbortError');
+  assert.equal(requestSignal.aborted, true);
+});

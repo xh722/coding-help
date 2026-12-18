@@ -47,3 +47,22 @@ test('coding provider forwards streaming deltas and normalizes the final answer'
   assert.equal(result.summary, 'Streamed answer');
   assert.equal(result.source, 'remote');
 });
+
+test('coding provider forwards cancellation to non-streaming remotes', async () => {
+  const controller = new AbortController();
+  let receivedSignal;
+  const provider = createCodingAssistantProvider({ remote: {
+    analyze: async ({ signal }) => {
+      receivedSignal = signal;
+      await new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+      });
+      return { summary: 'never returned' };
+    },
+  } });
+  const pending = provider.analyze({ text: 'Given an array, return the duplicate. Input and output are defined. Constraints: n <= 100.', signal: controller.signal });
+  controller.abort();
+  const result = await pending;
+  assert.equal(receivedSignal, controller.signal);
+  assert.deepEqual({ ok: result.ok, code: result.code, status: result.status }, { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled' });
+});

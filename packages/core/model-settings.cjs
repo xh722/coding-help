@@ -5,21 +5,36 @@ const path = require('node:path');
 const { normalizeModelProtocol } = require('../providers/model-provider.cjs');
 
 const SETTINGS_VERSION = 1;
+const MAX_ALTERNATE_MODELS = 3;
 
-function normalizeModelSettings(value = {}) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Model settings must be an object.');
+function normalizeModelProfile(value, label = 'Model settings') {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${label} must be an object.`);
   const endpoint = typeof value.endpoint === 'string' ? value.endpoint.trim() : '';
   const apiKey = typeof value.apiKey === 'string' ? value.apiKey.trim() : '';
   const model = typeof value.model === 'string' ? value.model.trim() : '';
   const protocol = normalizeModelProtocol(value.protocol);
-  if (!endpoint && (apiKey || model || protocol !== 'auto')) throw new TypeError('Model endpoint is required when other model settings are provided.');
   if (endpoint) {
     let url;
-    try { url = new URL(endpoint); } catch { throw new TypeError('Model endpoint must be a valid HTTP URL.'); }
-    if (!['http:', 'https:'].includes(url.protocol)) throw new TypeError('Model endpoint must be an HTTP URL.');
-    if (url.username || url.password) throw new TypeError('Model endpoint must not contain credentials.');
+    try { url = new URL(endpoint); } catch { throw new TypeError(`${label} endpoint must be a valid HTTP URL.`); }
+    if (!['http:', 'https:'].includes(url.protocol)) throw new TypeError(`${label} endpoint must be an HTTP URL.`);
+    if (url.username || url.password) throw new TypeError(`${label} endpoint must not contain credentials.`);
   }
   return { endpoint, apiKey, model, protocol };
+}
+
+function normalizeModelSettings(value = {}) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Model settings must be an object.');
+  const primary = normalizeModelProfile(value);
+  const rawAlternates = value.alternates === undefined ? [] : value.alternates;
+  if (!Array.isArray(rawAlternates)) throw new TypeError('Alternate models must be an array.');
+  if (rawAlternates.length > MAX_ALTERNATE_MODELS) throw new TypeError(`Alternate models support at most ${MAX_ALTERNATE_MODELS} profiles.`);
+  const alternates = rawAlternates.map((profile, index) => {
+    const normalized = normalizeModelProfile(profile, `Alternate model ${index + 1}`);
+    if (!normalized.endpoint) throw new TypeError(`Alternate model ${index + 1} endpoint is required.`);
+    return normalized;
+  });
+  if (!primary.endpoint && !alternates.length && (primary.apiKey || primary.model || primary.protocol !== 'auto')) throw new TypeError('Model endpoint is required when other model settings are provided.');
+  return { ...primary, ...(alternates.length ? { alternates } : {}) };
 }
 
 function publicModelSettings(value = {}) {
@@ -30,6 +45,7 @@ function publicModelSettings(value = {}) {
     protocol: settings.protocol,
     configured: Boolean(settings.endpoint),
     hasApiKey: Boolean(settings.apiKey),
+    ...(settings.alternates ? { alternates: settings.alternates.map((profile) => ({ endpoint: profile.endpoint, model: profile.model, protocol: profile.protocol, configured: true, hasApiKey: Boolean(profile.apiKey) })) } : {}),
   };
 }
 

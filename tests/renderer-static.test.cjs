@@ -10,12 +10,25 @@ function read(name) {
 }
 
 test('dashboard and overlay HTML use a local CSP and local scripts', () => {
-  for (const file of ['index.html', 'overlay.html']) {
+  for (const file of ['index.html', 'overlay.html', 'region-picker.html']) {
     const html = read(file);
     assert.match(html, /Content-Security-Policy/i, file);
     assert.match(html, /script[^>]+src=["'](?:\.\/)?[^"']+\.js["']/i, file);
     assert.doesNotMatch(html, /https?:\/\//i, file);
   }
+});
+
+test('region picker renderer stays local and only submits bounded selections', () => {
+  const picker = read('region-picker.html');
+  const script = read('region-picker.js');
+  assert.match(picker, /id="selection"/);
+  assert.match(picker, /region-picker\.js/);
+  assert.match(script, /capture\.region-selected/);
+  assert.match(script, /capture\.region-cancel/);
+  assert.match(script, /pointerdown/);
+  assert.match(script, /pointerup/);
+  assert.match(script, /Escape/);
+  assert.doesNotMatch(script, /desktopCapturer|screenshot|dataUrl/i);
 });
 
 test('dashboard renderer uses only the narrow local bridge', () => {
@@ -32,6 +45,15 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(read('index.html'), /id="history-backup"/);
   assert.match(read('index.html'), /id="history-import"/);
   assert.match(read('index.html'), /id="history-delete"/);
+  assert.match(read('index.html'), /id="history-review-action"/);
+  assert.match(read('index.html'), /id="history-review-panel"/);
+  assert.match(app, /session\.review/);
+  assert.match(read('index.html'), /id="application-form"/);
+  assert.match(read('index.html'), /id="offer-form"/);
+  assert.match(read('index.html'), /id="application-list"/);
+  assert.match(read('index.html'), /id="offer-list"/);
+  assert.match(app, /career\.add-application/);
+  assert.match(app, /career\.add-offer/);
   assert.match(app, /screenshot-preview/);
   assert.match(app, /dataUrl/);
   assert.match(app, /session\.list/);
@@ -63,24 +85,44 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(app, /suggestion\.cancelled/);
   assert.match(app, /suggestion\.failed/);
   assert.match(app, /suggestion\.fallback/);
+  assert.match(app, /interview\.question-detected/);
   assert.match(app, /Coaching stopped/);
   assert.match(app, /Coaching suggestion unavailable/);
   assert.match(app, /local coaching used/);
   assert.match(read('index.html'), /id="screen-ocr"/);
   assert.match(read('index.html'), /id="screen-ocr-region"/);
+  assert.match(read('index.html'), /id="screen-ocr-pick-region"/);
+  assert.match(read('index.html'), /id="model-alternates"/);
+  assert.match(read('index.html'), /id="model-add-alternate"/);
   assert.match(read('index.html'), /id="screen-ocr-x"/);
   assert.match(read('index.html'), /id="screen-ocr-width"/);
   assert.match(read('index.html'), /id="screen-ocr-editable"/);
   assert.match(read('index.html'), /id="coding-answer"/);
   assert.match(read('index.html'), /id="coding-answer-code"/);
   assert.match(read('index.html'), /id="coding-answer-copy"/);
+  assert.match(read('index.html'), /id="privacy-shared-stealth"/);
+  assert.match(read('index.html'), /id="privacy-status"/);
+  assert.match(read('index.html'), /id="privacy-minimize-to-tray"/);
+  assert.match(read('index.html'), /id="boss-key"/);
   assert.match(app, /capture\.ocr-region/);
+  assert.match(app, /capture\.pick-ocr-region/);
+  assert.match(app, /coding-answer\.comparison/);
+  assert.match(app, /renderCodingComparison/);
   assert.match(app, /coding\.analyze-text/);
   assert.match(app, /navigator\.clipboard/);
+  assert.match(app, /privacy\.get-status/);
+  assert.match(app, /privacy\.set-shared-stealth/);
+  assert.match(app, /privacy\.set-minimize-to-tray/);
+  assert.match(app, /window\.toggle-boss-key/);
   assert.match(read('index.html'), /id="coding-answer-stream"/);
   assert.match(read('index.html'), /id="coding-answer-cancel"/);
   assert.match(read('index.html'), /id="knowledge-import"/);
   assert.match(read('index.html'), /id="knowledge-enabled"/);
+  assert.match(read('index.html'), /id="capability-refresh"/);
+  assert.match(read('index.html'), /id="resume-form"/);
+  assert.match(read('index.html'), /id="resume-text"/);
+  assert.match(app, /capability\.get-dashboard/);
+  assert.match(app, /resume\.optimize/);
   assert.match(read('index.html'), /id="knowledge-list"/);
   assert.match(read('index.html'), /selectable-text PDF/);
   assert.match(read('index.html'), /id="interview-question"/);

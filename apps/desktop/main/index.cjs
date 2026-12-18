@@ -19,12 +19,13 @@ const { createSystemAudioCapabilityProvider, createSystemAudioProvider } = requi
 const { createScreenOcrProvider } = require('../../../packages/providers/screen-ocr.cjs');
 const { installMediaPermissions } = require('./media-permissions.cjs');
 const { createLocalTranscriptionProvider } = require('../../../packages/providers/transcription.cjs');
-const { createSuggestionProvider } = require('../../../packages/providers/suggestions.cjs');
+const { analyzeInterviewQuestion, createSuggestionProvider } = require('../../../packages/providers/suggestions.cjs');
 const { createHttpInterviewAssistant } = require('../../../packages/providers/interview-assistant-http.cjs');
 const { createCodingAssistantProvider } = require('../../../packages/providers/coding-assistant.cjs');
 const { createHttpCodingAssistant } = require('../../../packages/providers/coding-assistant-http.cjs');
 const { createModelProvider, resolveModelEndpoint } = require('../../../packages/providers/model-provider.cjs');
 const { createModelSettingsStore, normalizeModelSettings, publicModelSettings } = require('../../../packages/core/model-settings.cjs');
+const { DEFAULT_DESKTOP_SHELL_SETTINGS, createDesktopShellSettingsStore, normalizeDesktopShellSettings } = require('../../../packages/core/desktop-shell.cjs');
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
 const { buildReport: buildCapabilityReport } = require('../../../tools/local-capability-preflight.cjs');
@@ -32,6 +33,10 @@ const { inspectEnvironment: inspectOcrEnvironment } = require('../../../tools/sc
 const { runVerification: verifyOcr } = require('../../../tools/screen-ocr-verify.cjs');
 const { buildAsrDiagnostics } = require('../../../packages/core/asr-diagnostics.cjs');
 const { DEFAULT_MAX_PDF_BYTES, extractPdfText } = require('../../../packages/core/pdf-text.cjs');
+const { buildInterviewReview } = require('../../../packages/core/review.cjs');
+const { createCareerStore } = require('../../../packages/core/career.cjs');
+const { buildCapabilityDashboard } = require('../../../packages/core/capability.cjs');
+const { optimizeResume } = require('../../../packages/core/resume.cjs');
 
 const DEFAULT_VERSION = '0.1.0';
 function bundledScreenOcrOptions(options = {}) {
@@ -102,6 +107,7 @@ function createAppDependencies(options = {}) {
     fs: options.knowledgeFs || fs,
     idFactory: options.knowledgeIdFactory || randomUUID,
   });
+  const career = options.careerStore || createCareerStore(options.careerPath || null, { clock, fs: options.careerFs || fs, idFactory: options.careerIdFactory || randomUUID });
   const localApi = options.localApi || createLocalApi({ host: '127.0.0.1', port: 0, clock, storagePath: options.sessionStorePath });
   let apiStarted = false;
   let apiStartPromise = null;
@@ -179,6 +185,17 @@ function createAppDependencies(options = {}) {
     try { apiSessionId = (await sessionApi.create(token, metadata))?.id || null; } catch { apiSessionId = null; }
   }
   const session = options.session || createSessionMachine({ idFactory: options.idFactory || randomUUID, clock });
+  async function analysisSessions() {
+    await persistenceQueue;
+    const token = auth.getSession?.()?.accessToken;
+    let saved = [];
+    if (token && typeof sessionApi.list === 'function') {
+      try { saved = await sessionApi.list(token); } catch { saved = []; }
+    }
+    const current = session.getSnapshot();
+    if (current.events?.length && !saved.some((candidate) => candidate?.id === current.id)) saved = [...saved, current];
+    return saved;
+  }
   let transcriptionConfigError = null;
   const configuredEndpoint = options.transcriptionEndpoint ?? process.env.CODING_HELP_TRANSCRIPTION_URL;
   let asrSupervisor = options.asrSupervisor || null;
@@ -264,10 +281,13 @@ function createAppDependencies(options = {}) {
   let codingRemote = null;
   let codingAssistantEndpoint = null;
   let coding = explicitCoding;
+  let codingComparators = [];
+  let codingModelLabel = 'primary';
   function rebuildCoding() {
-    if (explicitCoding) { coding = explicitCoding; codingRemote = null; codingAssistantEndpoint = null; return; }
+    if (explicitCoding) { coding = explicitCoding; codingRemote = null; codingAssistantEndpoint = null; codingComparators = []; codingModelLabel = 'primary'; return; }
     const settings = effectiveModelSettings();
     codingAssistantEndpoint = settings.endpoint || null;
+    codingModelLabel = settings.model || 'primary';
     codingRemote = null;
     if (codingAssistantEndpoint) {
       try {
@@ -275,6 +295,13 @@ function createAppDependencies(options = {}) {
       } catch { codingRemote = null; }
     }
     coding = codingRemote ? createCodingAssistantProvider({ remote: codingRemote }) : null;
+    codingComparators = [];
+    for (const [index, profile] of (settings.alternates || []).entries()) {
+      try {
+        const remote = createHttpCodingAssistant({ endpoint: profile.endpoint, apiKey: profile.apiKey, model: profile.model, protocol: profile.protocol, fetchImpl: options.codingAssistantFetch || globalThis.fetch });
+        codingComparators.push({ model: profile.model || `alternate-${index + 1}`, provider: createCodingAssistantProvider({ remote }) });
+      } catch {}
+    }
   }
   rebuildCoding();
   const explicitTranscription = options.transcription || null;
@@ -311,7 +338,7 @@ function createAppDependencies(options = {}) {
   let codingQueue = Promise.resolve();
   let codingAbortController = null;
   const localCoding = createCodingAssistantProvider();
-  const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model) });
+  const codingAssistantDiagnostics = () => ({ mode: codingRemote ? 'remote' : coding ? 'custom' : 'unconfigured', endpointConfigured: Boolean(codingAssistantEndpoint), modelConfigured: Boolean(effectiveModelSettings().model), alternateModels: codingComparators.length });
   const transcriptionDiagnostics = () => ({ mode: transcription.getMode?.() || 'demo', endpointConfigured: Boolean(transcription.getEndpoint?.()), remote: transcription.getMode?.() === 'remote-http' });
   const ocrOptions = bundledScreenOcrOptions(options);
   const capabilityProbe = options.capabilityProbe || ((request = {}) => buildCapabilityReport({
@@ -320,12 +347,119 @@ function createAppDependencies(options = {}) {
     ocrVerify: () => verifyOcr({ recognizer: createScreenOcrProvider(ocrOptions).recognize }),
   }));
   const electron = options.electron || null;
+  const platform = options.platform || process.platform;
   const desktopCapturer = options.desktopCapturer || electron?.desktopCapturer;
   const systemAudio = options.systemAudio || createSystemAudioCapabilityProvider({ platform: process.platform, desktopCapturer });
   const screenOcr = options.screenOcr || createScreenOcrProvider(bundledScreenOcrOptions(options));
   const screen = options.screen || electron?.screen;
-  const windows = { dashboard: null, overlay: null };
+  const windows = { dashboard: null, overlay: null, regionPicker: null };
   const dashboardUrl = pathToFileURL(path.join(__dirname, '../renderer/index.html')).href;
+  const regionPickerUrl = pathToFileURL(path.join(__dirname, '../renderer/region-picker.html')).href;
+  const shellSettingsStore = options.shellSettingsStore || (options.shellSettingsPath ? createDesktopShellSettingsStore(options.shellSettingsPath) : null);
+  let shellSettings = DEFAULT_DESKTOP_SHELL_SETTINGS;
+  try { shellSettings = normalizeDesktopShellSettings(shellSettingsStore?.read?.() || DEFAULT_DESKTOP_SHELL_SETTINGS); } catch { shellSettings = DEFAULT_DESKTOP_SHELL_SETTINGS; }
+  const shellState = { bossKeyHidden: false, trayAvailable: false, appQuitting: false, overlayVisible: false, registeredShortcuts: new Set(), protectedWindows: new Set() };
+  const sharedStealthSupported = platform === 'win32' || platform === 'darwin';
+  function getShellStatus() {
+    const windowKinds = ['dashboard', 'overlay', ...(windows.regionPicker ? ['region-picker'] : [])];
+    const protectedCount = windowKinds.filter((kind) => shellState.protectedWindows.has(kind)).length;
+    return {
+      sharedStealth: shellSettings.sharedStealth,
+      sharedStealthSupported,
+      sharedStealthApplied: sharedStealthSupported && shellSettings.sharedStealth && windowKinds.length > 0 && protectedCount === windowKinds.length,
+      minimizeToTray: shellSettings.minimizeToTray,
+      bossKeyHidden: shellState.bossKeyHidden,
+      trayAvailable: shellState.trayAvailable,
+      overlayVisible: shellState.overlayVisible,
+      shortcuts: [...shellState.registeredShortcuts],
+    };
+  }
+  function publishShellStatus() { broadcast({ type: 'shell.status', ...getShellStatus(), timestamp: clock() }); }
+  function applySharedStealth(kind, win) {
+    shellState.protectedWindows.delete(kind);
+    if (!['dashboard', 'overlay', 'region-picker'].includes(kind)) return false;
+    if (!sharedStealthSupported || typeof win?.setContentProtection !== 'function') return false;
+    try {
+      win.setContentProtection(shellSettings.sharedStealth);
+      shellState.protectedWindows.add(kind);
+      return true;
+    } catch { return false; }
+  }
+  function setSharedStealth(enabled) {
+    try {
+      shellSettings = normalizeDesktopShellSettings({ ...shellSettings, sharedStealth: enabled });
+      shellSettingsStore?.write?.(shellSettings);
+      for (const kind of ['dashboard', 'overlay']) applySharedStealth(kind, windows[kind]);
+      publishShellStatus();
+      return { ok: true, ...getShellStatus() };
+    } catch { return { ok: false, error: { code: 'PRIVACY_SETTINGS_FAILED', message: 'Shared stealth settings could not be saved.' } }; }
+  }
+  function setMinimizeToTray(enabled) {
+    try {
+      shellSettings = normalizeDesktopShellSettings({ ...shellSettings, minimizeToTray: enabled });
+      shellSettingsStore?.write?.(shellSettings);
+      publishShellStatus();
+      return { ok: true, ...getShellStatus() };
+    } catch { return { ok: false, error: { code: 'PRIVACY_SETTINGS_FAILED', message: 'Tray behavior settings could not be saved.' } }; }
+  }
+  function setTrayAvailable(available) { shellState.trayAvailable = available === true; publishShellStatus(); }
+  function setAppQuitting(value) { shellState.appQuitting = value === true; }
+  function showDashboard() {
+    if (shellState.bossKeyHidden) toggleBossKey();
+    const dashboard = windows.dashboard;
+    if (!dashboard || dashboard.isDestroyed?.()) return { ok: false, error: { code: 'DASHBOARD_UNAVAILABLE', message: 'Dashboard is unavailable.' } };
+    dashboard.show?.(); dashboard.focus?.();
+    return { ok: true };
+  }
+  function toggleBossKey() {
+    shellState.bossKeyHidden = !shellState.bossKeyHidden;
+    for (const win of Object.values(windows)) {
+      if (!win || win.isDestroyed?.()) continue;
+      shellState.bossKeyHidden ? win.hide?.() : win.show?.();
+    }
+    publishShellStatus();
+    return { ok: true, hidden: shellState.bossKeyHidden };
+  }
+  function setOverlayVisible(visible) {
+    const overlay = windows.overlay;
+    if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } };
+    shellState.overlayVisible = visible === true;
+    shellState.overlayVisible ? overlay.show?.() : overlay.hide?.();
+    publishShellStatus();
+    return { ok: true, visible: shellState.overlayVisible };
+  }
+  function getPrimaryDisplayBounds() {
+    const primary = screen?.getPrimaryDisplay?.();
+    const candidate = primary?.bounds || capture.getDisplays?.()?.[0]?.bounds;
+    if (!candidate || ![candidate.x, candidate.y, candidate.width, candidate.height].every(Number.isFinite) || candidate.width <= 0 || candidate.height <= 0) return null;
+    return { x: Math.round(candidate.x), y: Math.round(candidate.y), width: Math.round(candidate.width), height: Math.round(candidate.height) };
+  }
+  function closeRegionPicker() {
+    const picker = windows.regionPicker;
+    if (!picker) return;
+    try { picker.close?.(); } catch { try { picker.destroy?.(); } catch {} }
+    if (windows.regionPicker === picker) windows.regionPicker = null;
+  }
+  function pickOcrRegion() {
+    const bounds = getPrimaryDisplayBounds();
+    if (!bounds) return { ok: false, error: { code: 'DISPLAY_NOT_FOUND', message: 'The primary display is unavailable.' } };
+    const existing = windows.regionPicker;
+    if (existing && !existing.isDestroyed?.()) {
+      existing.show?.(); existing.focus?.();
+      return { ok: true, alreadyOpen: true };
+    }
+    const picker = createWindow('region-picker', bounds);
+    if (!picker) return { ok: false, error: { code: 'REGION_PICKER_UNAVAILABLE', message: 'The screen selection window is unavailable.' } };
+    picker.show?.(); picker.focus?.();
+    return { ok: true, started: true, bounds };
+  }
+  function selectOcrRegion(region) {
+    const bounds = getPrimaryDisplayBounds();
+    closeRegionPicker();
+    if (!bounds || region.x + region.width > bounds.width || region.y + region.height > bounds.height) return { ok: false, error: { code: 'INVALID_REGION', message: 'The OCR region must fit inside the primary display.' } };
+    const normalized = { x: Math.floor(region.x), y: Math.floor(region.y), width: Math.floor(region.width), height: Math.floor(region.height) };
+    return ocrDisplayRegion(normalized);
+  }
   function sendMicrophoneControl(event) {
     const win = windows.dashboard;
     if (!win || win.isDestroyed?.() || win.webContents.getURL() !== dashboardUrl) throw new Error('Dashboard unavailable');
@@ -390,7 +524,9 @@ function createAppDependencies(options = {}) {
   const emit = (event) => {
     broadcast(event); persistEvent(event);
     if (event?.type === 'transcript.final') {
-      requestSuggestion(event.text, { language: event.language, timestamp: event.timestamp }, event);
+      const detection = analyzeInterviewQuestion(event.text);
+      broadcast({ type: 'interview.question-detected', ...detection, timestamp: event.timestamp || clock() });
+      requestSuggestion(event.text, { language: event.language, timestamp: event.timestamp, detection }, event);
     }
   };
   const audioMessages = {
@@ -672,8 +808,8 @@ function createAppDependencies(options = {}) {
       const selectedKnowledge = knowledgeContext(text);
       try {
         const activeCoding = coding || localCoding;
-        const answer = typeof activeCoding.analyzeStream === 'function'
-          ? await activeCoding.analyzeStream({
+        const primaryRun = typeof activeCoding.analyzeStream === 'function'
+          ? activeCoding.analyzeStream({
             text,
             language,
             source,
@@ -681,10 +817,17 @@ function createAppDependencies(options = {}) {
             signal: controller.signal,
             onDelta: (delta) => broadcast({ type: 'coding-answer.delta', text: String(delta || ''), timestamp: clock() }),
           })
-          : await activeCoding.analyze({ text, language, source, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) });
-        const normalized = answer?.ok === false ? answer : { ok: true, ...answer };
+          : activeCoding.analyze({ text, language, source, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}) });
+        const alternateRuns = codingComparators.map(({ model, provider }) => Promise.resolve(provider.analyze({ text, language, source, ...(selectedKnowledge ? { knowledgeContext: selectedKnowledge } : {}), signal: controller.signal })).then((answer) => ({ model, answer })).catch((error) => ({ model, answer: controller.signal.aborted || error?.name === 'AbortError' ? { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled' } : { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' } })));
+        const [primaryResult, ...alternateResults] = await Promise.all([primaryRun, ...alternateRuns]);
+        if (controller.signal.aborted) throw Object.assign(new Error('Coding answer generation was cancelled.'), { name: 'AbortError' });
+        const normalized = primaryResult?.ok === false ? primaryResult : { ok: true, ...primaryResult };
         const result = { type: 'coding-answer.result', ...normalized, timestamp: clock() };
         broadcast(result);
+        if (alternateResults.length) {
+          const variants = [{ model: codingModelLabel, ...normalized }, ...alternateResults.map(({ model, answer }) => ({ model, ...(answer?.ok === false ? answer : { ok: true, ...answer }) }))];
+          broadcast({ type: 'coding-answer.comparison', variants, timestamp: clock() });
+        }
         return normalized;
       } catch {
         const failure = controller.signal.aborted
@@ -700,17 +843,39 @@ function createAppDependencies(options = {}) {
     return run;
   }
   let ocrShortcutRegistered = false;
-  function registerScreenOcrShortcut(globalShortcut) {
-    if (ocrShortcutRegistered || typeof globalShortcut?.register !== 'function') return false;
+  function registerDesktopShortcut(globalShortcut, accelerator, callback) {
+    if (shellState.registeredShortcuts.has(accelerator) || typeof globalShortcut?.register !== 'function') return false;
     try {
-      ocrShortcutRegistered = globalShortcut.register('CommandOrControl+Shift+O', () => { ocrPrimaryDisplay().catch(() => {}); });
-    } catch { ocrShortcutRegistered = false; }
+      const registered = globalShortcut.register(accelerator, callback);
+      if (registered) shellState.registeredShortcuts.add(accelerator);
+      return registered;
+    } catch { return false; }
+  }
+  function registerScreenOcrShortcut(globalShortcut) {
+    if (ocrShortcutRegistered) return false;
+    ocrShortcutRegistered = registerDesktopShortcut(globalShortcut, 'CommandOrControl+Shift+O', () => { ocrPrimaryDisplay().catch(() => {}); });
     return ocrShortcutRegistered;
   }
   function unregisterScreenOcrShortcut(globalShortcut) {
     if (!ocrShortcutRegistered) return;
     try { globalShortcut?.unregister?.('CommandOrControl+Shift+O'); } catch {}
     ocrShortcutRegistered = false;
+    shellState.registeredShortcuts.delete('CommandOrControl+Shift+O');
+  }
+  function registerDesktopShortcuts(globalShortcut) {
+    registerScreenOcrShortcut(globalShortcut);
+    registerDesktopShortcut(globalShortcut, 'CommandOrControl+Shift+H', () => { toggleBossKey(); });
+    registerDesktopShortcut(globalShortcut, 'CommandOrControl+Shift+T', () => { setOverlayVisible(!shellState.overlayVisible); });
+    publishShellStatus();
+    return getShellStatus().shortcuts;
+  }
+  function unregisterDesktopShortcuts(globalShortcut) {
+    for (const accelerator of [...shellState.registeredShortcuts]) {
+      try { globalShortcut?.unregister?.(accelerator); } catch {}
+      shellState.registeredShortcuts.delete(accelerator);
+    }
+    ocrShortcutRegistered = false;
+    publishShellStatus();
   }
   const handlers = {
     'auth.login': ({ email, password }) => auth.login(email, password),
@@ -726,6 +891,7 @@ function createAppDependencies(options = {}) {
           apiKey: payload.apiKey?.trim() ? payload.apiKey : current.apiKey,
           model: payload.model === undefined ? current.model : payload.model,
           protocol: payload.protocol === undefined ? current.protocol : payload.protocol,
+          alternates: payload.alternates === undefined ? current.alternates : payload.alternates,
         });
         const provider = createModelProvider({ ...settings, fetchImpl: options.modelProviderFetch || globalThis.fetch });
         const result = await provider.testConnection();
@@ -744,6 +910,7 @@ function createAppDependencies(options = {}) {
           apiKey: payload.apiKey?.trim() ? payload.apiKey : current.apiKey,
           model: payload.model === undefined ? current.model : payload.model,
           protocol: payload.protocol === undefined ? current.protocol : payload.protocol,
+          alternates: payload.alternates === undefined ? current.alternates : payload.alternates.map((profile, index) => ({ ...profile, apiKey: profile.apiKey?.trim() ? profile.apiKey : current.alternates?.[index]?.apiKey || '' })),
         });
         if (!modelSettingsStore) throw new Error('Model settings storage is unavailable.');
         modelSettingsStore.write(next);
@@ -771,6 +938,11 @@ function createAppDependencies(options = {}) {
       codingAbortController.abort();
       return { ok: true, cancelled: true };
     },
+    'privacy.get-status': () => ({ ok: true, ...getShellStatus() }),
+    'privacy.set-shared-stealth': ({ enabled }) => setSharedStealth(enabled),
+    'privacy.set-minimize-to-tray': ({ enabled }) => setMinimizeToTray(enabled),
+    'window.toggle-boss-key': () => toggleBossKey(),
+    'window.show-dashboard': () => showDashboard(),
     'knowledge.list': () => knowledgeSnapshot(),
     'knowledge.import': () => importKnowledgeDocument(),
     'knowledge.delete': ({ id }) => {
@@ -780,6 +952,13 @@ function createAppDependencies(options = {}) {
     'knowledge.search': ({ query, limit }) => ({ ok: true, results: knowledge.search(query, { limit }) }),
     'knowledge.get-settings': () => ({ ok: true, settings: knowledge.getSettings() }),
     'knowledge.set-enabled': ({ enabled }) => ({ ok: true, settings: knowledge.setEnabled(enabled) }),
+    'career.get-board': () => ({ ok: true, ...career.snapshot() }),
+    'career.add-application': (payload) => { try { career.addApplication(payload); return { ok: true, ...career.snapshot() }; } catch (error) { return { ok: false, error: { code: 'CAREER_INVALID_APPLICATION', message: error?.message || 'Application is invalid.' } }; } },
+    'career.update-application': ({ id, ...patch }) => { try { const updated = career.updateApplication(id, patch); return updated ? { ok: true, ...career.snapshot() } : { ok: false, error: { code: 'CAREER_APPLICATION_NOT_FOUND', message: 'Application was not found.' } }; } catch (error) { return { ok: false, error: { code: 'CAREER_INVALID_APPLICATION', message: error?.message || 'Application is invalid.' } }; } },
+    'career.delete-application': ({ id }) => career.deleteApplication(id) ? { ok: true, ...career.snapshot() } : { ok: false, error: { code: 'CAREER_APPLICATION_NOT_FOUND', message: 'Application was not found.' } },
+    'career.add-offer': (payload) => { try { career.addOffer(payload); return { ok: true, ...career.snapshot() }; } catch (error) { return { ok: false, error: { code: 'CAREER_INVALID_OFFER', message: error?.message || 'Offer is invalid.' } }; } },
+    'career.update-offer': ({ id, ...patch }) => { try { const updated = career.updateOffer(id, patch); return updated ? { ok: true, ...career.snapshot() } : { ok: false, error: { code: 'CAREER_OFFER_NOT_FOUND', message: 'Offer was not found.' } }; } catch (error) { return { ok: false, error: { code: 'CAREER_INVALID_OFFER', message: error?.message || 'Offer is invalid.' } }; } },
+    'career.delete-offer': ({ id }) => career.deleteOffer(id) ? { ok: true, ...career.snapshot() } : { ok: false, error: { code: 'CAREER_OFFER_NOT_FOUND', message: 'Offer was not found.' } },
     'interview.suggest': ({ text, language }) => {
       requestSuggestion(text.trim(), { language }, { timestamp: clock(), manual: true });
       return { ok: true, started: true };
@@ -804,6 +983,20 @@ function createAppDependencies(options = {}) {
     }),
     'session.stop': () => serialize(stopSession),
     'session.get-current': () => session.getSnapshot(),
+    'session.review': async ({ id }) => {
+      await persistenceQueue;
+      let target = session.getSnapshot();
+      const token = auth.getSession?.()?.accessToken;
+      if (token && typeof sessionApi.list === 'function') {
+        try {
+          const sessions = await sessionApi.list(token);
+          const selected = sessions.find((candidate) => (!id && candidate.id === apiSessionId) || (id && candidate.id === id));
+          if (selected) target = selected;
+        } catch {}
+      }
+      if (id && target.id !== id) return { ok: false, error: { code: 'SESSION_NOT_FOUND', message: 'Session was not found.' } };
+      return { ok: true, review: buildInterviewReview(target) };
+    },
     'audio.select-file': chooseAudioFile,
     'audio.use-demo': () => {
       if (audioBusy() || selectingAudio) return { ok: false, error: { code: 'AUDIO_BUSY', message: 'Stop the session before changing its audio input.' } };
@@ -833,6 +1026,11 @@ function createAppDependencies(options = {}) {
       catch { return { ok: true, report: { ok: false, code: 'CAPABILITY_PROBE_FAILED', summary: { checked: 0, ready: 0, unavailable: 1, needs_configuration: 0 }, checks: {}, configuration: { asr: getAsrDiagnostics(), transcription: transcriptionDiagnostics(), interviewAssistant: assistantDiagnostics(), codingAssistant: codingAssistantDiagnostics() } } }; }
     },
     'session.list': async () => { await persistenceQueue; const token = auth.getSession?.()?.accessToken; if (!token || typeof sessionApi.list !== 'function') return []; try { return await sessionApi.list(token); } catch { return []; } },
+    'capability.get-dashboard': async () => ({ ok: true, dashboard: buildCapabilityDashboard(await analysisSessions()) }),
+    'resume.optimize': ({ text, targetRole }) => {
+      try { return optimizeResume({ text, targetRole }); }
+      catch (error) { return { ok: false, error: { code: 'RESUME_OPTIMIZE_FAILED', message: error?.message || 'Resume optimization failed.' } }; }
+    },
     'session.export': async () => {
       await persistenceQueue;
       const token = auth.getSession?.()?.accessToken;
@@ -847,8 +1045,8 @@ function createAppDependencies(options = {}) {
       if (!token || typeof sessionApi.delete !== 'function') return { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Sign in required' } };
       try { await sessionApi.delete(token, id); return { ok: true }; } catch { return { ok: false, error: { code: 'SESSION_DELETE_FAILED', message: 'Unable to delete session' } }; }
     },
-    'capture.get-displays': () => capture.getDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': () => ocrPrimaryDisplay(), 'capture.ocr-region': (region) => ocrDisplayRegion(region),
-    'overlay.set-visible': ({ visible }) => { const overlay = windows.overlay; if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } }; visible ? overlay.show() : overlay.hide(); return { ok: true, visible }; },
+    'capture.get-displays': () => capture.getDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': () => ocrPrimaryDisplay(), 'capture.ocr-region': (region) => ocrDisplayRegion(region), 'capture.pick-ocr-region': () => pickOcrRegion(), 'capture.region-selected': (region) => selectOcrRegion(region), 'capture.region-cancel': () => { closeRegionPicker(); return { ok: true, cancelled: true }; },
+    'overlay.set-visible': ({ visible }) => setOverlayVisible(visible),
     'overlay.set-bounds': (bounds) => { const overlay = windows.overlay; if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } }; if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return { ok: false, error: { code: 'INVALID_BOUNDS', message: 'Invalid overlay bounds' } }; overlay.setBounds(bounds); return { ok: true, bounds: { ...bounds } }; },
     'app.get-version': () => electron?.app?.getVersion?.() || options.version || DEFAULT_VERSION,
   };
@@ -861,51 +1059,105 @@ function createAppDependencies(options = {}) {
   function createWindow(kind, windowOptions = {}) {
     if (!electron?.BrowserWindow) return null;
     const isOverlay = kind === 'overlay';
-    const win = new electron.BrowserWindow({ width: isOverlay ? 420 : 1120, height: isOverlay ? 240 : 760, ...windowOptions, webPreferences: { ...(windowOptions.webPreferences || {}), contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, '../preload/index.cjs') }, show: !isOverlay, transparent: isOverlay, frame: !isOverlay, alwaysOnTop: isOverlay });
+    const isRegionPicker = kind === 'region-picker';
+    const windowKey = isRegionPicker ? 'regionPicker' : kind;
+    const defaults = { width: isOverlay ? 420 : 1120, height: isOverlay ? 240 : 760, show: isRegionPicker || !isOverlay, transparent: isOverlay || isRegionPicker, frame: !(isOverlay || isRegionPicker), alwaysOnTop: isOverlay || isRegionPicker, skipTaskbar: isRegionPicker, resizable: !isRegionPicker, focusable: true, hasShadow: !isRegionPicker };
+    const win = new electron.BrowserWindow({ ...defaults, ...windowOptions, webPreferences: { ...(windowOptions.webPreferences || {}), contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, '../preload/index.cjs') }, show: windowOptions.show ?? defaults.show, transparent: windowOptions.transparent ?? defaults.transparent, frame: windowOptions.frame ?? defaults.frame, alwaysOnTop: windowOptions.alwaysOnTop ?? defaults.alwaysOnTop, skipTaskbar: windowOptions.skipTaskbar ?? defaults.skipTaskbar, resizable: windowOptions.resizable ?? defaults.resizable, focusable: windowOptions.focusable ?? defaults.focusable, hasShadow: windowOptions.hasShadow ?? defaults.hasShadow });
     win.webContents?.on?.('will-navigate', (event) => event.preventDefault()); win.webContents?.on?.('will-redirect', (event) => event.preventDefault()); win.webContents?.setWindowOpenHandler?.(() => ({ action: 'deny' }));
-    if (!isOverlay) {
+    if (!isOverlay && !isRegionPicker) {
+      win.on?.('close', (event) => {
+        if (!shellState.appQuitting && shellSettings.minimizeToTray && shellState.trayAvailable) {
+          event?.preventDefault?.();
+          win.hide?.();
+          broadcast({ type: 'shell.hidden', reason: 'tray', timestamp: clock() });
+        }
+      });
+    }
+    if (!isOverlay && !isRegionPicker) {
       win.webContents?.on?.('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => { if (isMainFrame && !isInPlace) releaseDashboardCapture(); });
       win.webContents?.on?.('render-process-gone', releaseDashboardCapture);
       win.webContents?.on?.('destroyed', releaseDashboardCapture);
     }
-    win.on?.('closed', () => { if (windows[kind] === win) { if (!isOverlay) releaseDashboardCapture(); windows[kind] = null; } });
-    const loaded = win.loadFile?.(path.join(__dirname, '../renderer', isOverlay ? 'overlay.html' : 'index.html'));
+    win.on?.('closed', () => { if (windows[windowKey] === win) { shellState.protectedWindows.delete(kind); if (kind === 'dashboard') releaseDashboardCapture(); windows[windowKey] = null; publishShellStatus(); } });
+    const loaded = win.loadFile?.(path.join(__dirname, '../renderer', isOverlay ? 'overlay.html' : isRegionPicker ? 'region-picker.html' : 'index.html'));
     loaded?.catch?.(() => { broadcast({ type: 'app.error', message: 'A desktop page could not be loaded.' }); });
-    windows[kind] = win; return win;
+    windows[windowKey] = win;
+    applySharedStealth(kind, win);
+    if (shellState.bossKeyHidden) win.hide?.();
+    publishShellStatus();
+    return win;
   }
   function createWindows() { if (!windows.dashboard || windows.dashboard.isDestroyed?.()) createWindow('dashboard'); if (!windows.overlay || windows.overlay.isDestroyed?.()) createWindow('overlay'); return { ...windows }; }
   function registerIpc(ipcMain) {
     ipcMain?.handle?.('local-rebuild:invoke', (event, command, payload) => {
       const trusted = Object.values(windows).some((win) => win && win.webContents === event?.sender);
       if (!trusted || event.senderFrame !== event.sender.mainFrame) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
-      const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'capture.ocr-region' || command === 'coding.analyze-text' || command === 'coding.cancel' || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
+      const pickerOnlyCommand = command === 'capture.region-selected' || command === 'capture.region-cancel';
+      if (pickerOnlyCommand && (event.sender !== windows.regionPicker?.webContents || event.sender.getURL() !== regionPickerUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
+    const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command.startsWith('career.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'capture.ocr-region' || command === 'capture.pick-ocr-region' || command === 'coding.analyze-text' || command === 'coding.cancel' || command === 'session.review' || command === 'capability.get-dashboard' || command === 'resume.optimize' || command.startsWith('privacy.') || command.startsWith('window.') || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
       if (dashboardOnlyCommand && (event.sender !== windows.dashboard?.webContents || event.sender.getURL() !== dashboardUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
       return router.dispatch(command, payload, { source: 'renderer', windowId: event.sender.id });
     });
   }
   let shutdownPromise;
   const shutdown = () => {
-    shutdownPromise ||= serialize(async () => { unregisterScreenOcrShortcut(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await codingQueue; await persistenceQueue; await stopApi(); });
+    shutdownPromise ||= serialize(async () => { unregisterDesktopShortcuts(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await codingQueue; await persistenceQueue; await stopApi(); });
     return shutdownPromise;
   };
-  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, ocrPrimaryDisplay, emit };
+  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, career, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, shellSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, registerDesktopShortcuts, unregisterDesktopShortcuts, getShellStatus, setSharedStealth, setMinimizeToTray, setTrayAvailable, setAppQuitting, toggleBossKey, showDashboard, setOverlayVisible, ocrPrimaryDisplay, emit };
+}
+
+function createDesktopTray(electron, deps, requestQuit) {
+  if (typeof electron?.Tray !== 'function') return null;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="3" fill="#78a6ff"/><path d="M4 5h8v2H4zm0 4h5v2H4z" fill="#0d121c"/></svg>';
+  let icon = null;
+  try { icon = electron.nativeImage?.createFromDataURL?.(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`); } catch {}
+  try { if (!icon || icon.isEmpty?.()) icon = electron.nativeImage?.createEmpty?.(); } catch {}
+  if (!icon) return null;
+  const tray = new electron.Tray(icon);
+  tray.setToolTip?.('InterviewCoder Local Rebuild');
+  const refreshMenu = () => {
+    const status = deps.getShellStatus();
+    const menu = electron.Menu?.buildFromTemplate?.([
+      { label: 'Show dashboard', click: () => deps.showDashboard() },
+      { label: status.bossKeyHidden ? 'Show windows' : 'Hide windows (Boss Key)', click: () => { deps.toggleBossKey(); refreshMenu(); } },
+      { label: status.overlayVisible ? 'Hide overlay' : 'Show overlay', click: () => { deps.setOverlayVisible(!status.overlayVisible); refreshMenu(); } },
+      { type: 'separator' },
+      { label: 'Hide from screen sharing', type: 'checkbox', checked: status.sharedStealth, enabled: status.sharedStealthSupported, click: (item) => { deps.setSharedStealth(item.checked); refreshMenu(); } },
+      { type: 'separator' },
+      { label: 'Quit InterviewCoder', click: requestQuit },
+    ]);
+    if (menu) tray.setContextMenu?.(menu);
+  };
+  tray.on?.('click', () => deps.showDashboard());
+  refreshMenu();
+  return { tray, refreshMenu };
 }
 
 function runElectronApp(electron) {
   const { app, ipcMain, screen, desktopCapturer } = electron;
   const userData = app.getPath('userData');
-  const deps = createAppDependencies({ electron, screen, desktopCapturer, localApi: electron.__localApi, storePath: path.join(userData, 'local-rebuild-auth.json'), sessionStorePath: path.join(userData, 'local-rebuild-sessions.json'), settingsPath: path.join(userData, 'local-rebuild-model-settings.json'), knowledgePath: path.join(userData, 'local-rebuild-knowledge.json') });
+  const deps = createAppDependencies({ electron, screen, desktopCapturer, platform: process.platform, localApi: electron.__localApi, storePath: path.join(userData, 'local-rebuild-auth.json'), sessionStorePath: path.join(userData, 'local-rebuild-sessions.json'), settingsPath: path.join(userData, 'local-rebuild-model-settings.json'), knowledgePath: path.join(userData, 'local-rebuild-knowledge.json'), careerPath: path.join(userData, 'local-rebuild-career.json'), shellSettingsPath: path.join(userData, 'local-rebuild-desktop-shell.json') });
   deps.registerIpc(ipcMain);
-  app.whenReady().then(async () => { deps.registerMediaPermissions(); deps.registerScreenOcrShortcut(electron.globalShortcut); try { await deps.ensureApiStarted(); } catch { deps.setOfflineMode(); } deps.createWindows(); });
   let quitting = false;
+  let trayState = null;
+  const requestQuit = () => app.quit();
+  app.whenReady().then(async () => {
+    deps.registerMediaPermissions();
+    trayState = createDesktopTray(electron, deps, requestQuit);
+    deps.setTrayAvailable(Boolean(trayState));
+    deps.registerDesktopShortcuts(electron.globalShortcut);
+    try { await deps.ensureApiStarted(); } catch { deps.setOfflineMode(); }
+    deps.createWindows();
+  });
   app.on('before-quit', (event) => {
     if (quitting) return;
-    event.preventDefault(); quitting = true;
-    deps.shutdown().finally(() => app.quit());
+    event.preventDefault(); quitting = true; deps.setAppQuitting(true);
+    deps.shutdown().finally(() => { trayState?.tray?.destroy?.(); app.quit(); });
   });
-  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-  app.on('activate', () => deps.createWindows());
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !deps.getShellStatus().trayAvailable) app.quit(); });
+  app.on('activate', () => { deps.createWindows(); deps.showDashboard(); });
   return deps;
 }
 if (process.versions?.electron && process.type === 'browser') { try { runElectronApp(require('electron')); } catch (error) { console.error('Unable to start local rebuild:', error.message); } }
-module.exports = { createAppDependencies, runElectronApp };
+module.exports = { createAppDependencies, createDesktopTray, runElectronApp };

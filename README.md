@@ -20,6 +20,7 @@
 |---|---|---|
 | Electron Dashboard | 已完成 | 登录、会话控制、历史会话列表、转写列表、建议列表、错误提示、版本显示 |
 | Overlay 悬浮面板 | 已完成 | Local Mode 隐私指示器、转写、建议、录制/暂停/停止状态 |
+| 桌面隐私与快捷控制 | 已完成，Windows/macOS 需真实平台验收 | 共享隐身、Boss Key、托盘、关闭到托盘、全屏 OCR/Overlay 快捷键；Linux 明确提示窗口级共享隐身限制 |
 | 本地登录 | 已完成 | 仅接受演示账户，支持刷新、退出和过期 token |
 | 本地 API | 已完成 | loopback 绑定、登录、刷新、用户、会话历史、事件、结构化错误；会话/事件可持久化恢复 |
 | 模型接入向导 | 已完成 | Dashboard 支持自动识别或显式选择 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages；连接测试、脱敏错误、本地保存和流式回答均可用，测试不会写入配置 |
@@ -31,6 +32,12 @@
 | 屏幕枚举 | 已完成 | 通过 Electron `screen` 枚举显示器，`desktopCapturer` 获取屏幕图像 |
 | 截图 IPC | 已完成 | 获取 PNG data URL 并在 Dashboard 中显示最新截图预览 |
 | 屏幕 OCR 与 Coding 闭环 | 已完成，本机 Tesseract 已验证 | `CommandOrControl+Shift+O` 或 Dashboard 按钮识别主屏；`Focused OCR` 支持按坐标裁剪区域，识别结果可编辑后重新分析，结构化代码答案可一键复制；截图只在内存中处理，不显示、不写历史；真实屏幕内容准确率仍需单独验收 |
+| 拖拽选区 OCR | 已完成 | 在主显示器上拖拽选择题目区域，释放后只在主进程内存裁剪并识别；支持 Escape 取消、边界校验和 picker renderer 权限隔离 |
+| 多模型并行 Coding 对比 | 已完成 | 主模型之外可配置最多 3 个备用模型，识别后并行请求并在 Dashboard 展示答案对比；API key 仅本地保存，不进入对比事件或会话备份 |
+| 面试复盘 | 已完成，本地规则版 | 基于已保存会话生成结构化评分、问题分类、Coding 覆盖、错误统计、优势和下一步练习建议；不把原始 transcript 返回到复盘结果 |
+| 能力分析 Dashboard | 已完成，本地规则版 | 聚合多次练习的清晰度、结构、技术深度、稳定性、题型覆盖和短板趋势；只返回脱敏统计，不返回原始回答 |
+| 简历优化 | 已完成，本地规则版 | 内存分析指标、行动动词、结构和目标岗位关键词，输出可解释的改写计划；原文不保存、不写入历史 |
+| 求职看板与 Offer 管理 | 已完成，本地存储版 | 记录申请公司、岗位、阶段、下一步行动、Offer 薪酬和截止日期；数据保存在本机，可删除，不依赖云端账户 |
 | 标准麦克风采集 | 已实现，硬件待验 | 设备选择、自动响应设备变更、点击开始申请权限、AudioWorklet PCM、暂停释放/恢复重连；已通过真实 Electron 合成设备验证 |
 | 系统音频采集 | 已实现，平台硬件待验 | Dashboard 选择后，Start 触发 `getDisplayMedia({video:true,audio:true})`；立即停止视频轨道，只把单声道 PCM 送入现有 ASR；Windows/Linux/macOS 权限和真实回放仍待验 |
 | 系统音频能力探测 | 已完成 | 只读检查 Electron/平台路径和桌面源；实际采集另有独立 display-capture 权限和音频生命周期 |
@@ -65,11 +72,15 @@
 2. API key（服务商不要求时可留空）。
 3. 模型名。
 
+如果要开启并行答案对比，展开 `Optional: compare up to 3 models in parallel`，添加备用 endpoint、模型名和协议；备用 API key 留空时会沿用已保存的同序号 key。`DESKTOP PRIVACY` 卡片可开关共享隐身和关闭到托盘；Windows/macOS 会调用窗口内容保护，Linux 会明确显示平台限制，此时可使用 Boss Key 和托盘隐藏窗口。
+
 先点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入但不会保存配置。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。验证成功后再点击 `Save model API`，即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
 
 在 `LOCAL KNOWLEDGE / Reference documents` 卡片中导入自己的 Markdown、TXT、JSON 或可选中文本 PDF 文件。PDF 在本机由内置解析器提取文字，不依赖 Linux-only 的 `pdftotext`；扫描版/图片版 PDF 需要先做 OCR。应用只读取主动选择的文件，在本机按字符窗口切片并做关键词检索；打开 `Use matching context in model answers` 后，面试建议和屏幕 Coding 答案请求才会附带匹配片段。原始文件路径、未选择文件、截图、音频和 API key 不会进入模型请求，知识库文件只保存在本机用户数据目录。
 
 `Interview coach` 卡片还提供手动练习入口：直接粘贴一道面试题并点击 `Get coaching`，即可在不启动音频的情况下获得本地规则或模型 API 建议；生成过程可以随时停止，取消、provider 失败和远程模型回退都会显示明确状态，不会让界面停留在“生成中”。
+
+会话结束后，在 `HISTORY / Saved sessions` 选择记录并点击 `Generate review` 可以生成本地复盘；`CAREER BOARD` 可直接记录投递和 Offer，适合把练习、面试结果和求职进度放在同一套本地工作区内。
 
 Windows 安装器默认按当前用户安装到 `%LOCALAPPDATA%\Programs`，不要求管理员权限；portable 包当前未做代码签名，首次运行时若 Windows SmartScreen 提示未知发布者，请确认下载来源为本项目 GitHub Releases 后再允许运行。macOS 暂无正式发布包。
 
