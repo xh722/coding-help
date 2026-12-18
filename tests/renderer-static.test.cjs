@@ -134,9 +134,12 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(read('index.html'), /id="knowledge-import"/);
   assert.match(read('index.html'), /id="knowledge-enabled"/);
   assert.match(read('index.html'), /id="capability-refresh"/);
+  assert.match(read('index.html'), /id="capability-trend"/);
   assert.match(read('index.html'), /id="resume-form"/);
   assert.match(read('index.html'), /id="resume-text"/);
   assert.match(app, /capability\.get-dashboard/);
+  assert.match(app, /capability-trend-status/);
+  assert.match(app, /capability-trend-bar/);
   assert.match(app, /resume\.optimize/);
   assert.match(read('index.html'), /id="knowledge-list"/);
   assert.match(read('index.html'), /selectable-text PDF/);
