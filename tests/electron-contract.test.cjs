@@ -65,7 +65,7 @@ test('privacy status exposes a bounded local data cleanup command', async (t) =>
   assert.equal(Object.hasOwn(cleared, 'apiKey'), false);
   assert.deepEqual(cleared.dataInventory, { sessions: 0, knowledgeDocuments: 0, applications: 0, offers: 0, modelConfigured: false, apiKeyStored: false });
   for (const file of [settingsPath, knowledgePath, careerPath, authPath, sessionStorePath]) assert.equal(fs.existsSync(file), false, file);
-  assert.deepEqual(JSON.parse(fs.readFileSync(shellSettingsPath, 'utf8')).settings, { sharedStealth: false, minimizeToTray: true });
+  assert.deepEqual(JSON.parse(fs.readFileSync(shellSettingsPath, 'utf8')).settings, { sharedStealth: false, minimizeToTray: true, overlayClickThrough: false });
 });
 
 test('preload event callbacks receive payload without sender metadata and can be removed', () => {
@@ -814,6 +814,7 @@ test('desktop shell protects windows and toggles Boss Key visibility', async (t)
       this.options = options;
       this.visible = Boolean(options.show);
       this.contentProtection = null;
+      this.ignoreMouseEvents = null;
       this.handlers = new Map();
       this.webContents = {
         on: () => {},
@@ -825,6 +826,7 @@ test('desktop shell protects windows and toggles Boss Key visibility', async (t)
     loadFile() { return Promise.resolve(); }
     on(name, handler) { this.handlers.set(name, handler); }
     setContentProtection(enabled) { this.contentProtection = enabled; calls.push({ type: 'content-protection', enabled }); }
+    setIgnoreMouseEvents(ignore, options) { this.ignoreMouseEvents = { ignore, options }; calls.push({ type: 'ignore-mouse-events', ignore, options }); }
     show() { this.visible = true; calls.push({ type: 'show' }); }
     hide() { this.visible = false; calls.push({ type: 'hide' }); }
     focus() { calls.push({ type: 'focus' }); }
@@ -841,6 +843,14 @@ test('desktop shell protects windows and toggles Boss Key visibility', async (t)
   const windows = deps.createWindows();
   assert.equal(windows.dashboard.contentProtection, true);
   assert.equal(windows.overlay.contentProtection, true);
+  const clickThrough = await deps.router.dispatch('overlay.set-click-through', { enabled: true }, { source: 'renderer', windowId: 1 });
+  assert.equal(clickThrough.ok, true);
+  assert.equal(clickThrough.overlayClickThrough, true);
+  assert.deepEqual(windows.overlay.ignoreMouseEvents, { ignore: true, options: { forward: true } });
+  assert.equal(deps.getShellStatus().overlayClickThrough, true);
+  const clickThroughOff = await deps.router.dispatch('overlay.set-click-through', { enabled: false }, { source: 'renderer', windowId: 1 });
+  assert.equal(clickThroughOff.ok, true);
+  assert.deepEqual(windows.overlay.ignoreMouseEvents, { ignore: false, options: { forward: true } });
   assert.equal(deps.getShellStatus().sharedStealth, true);
   const hidden = await deps.router.dispatch('window.toggle-boss-key', {}, { source: 'renderer', windowId: 1 });
   assert.deepEqual(hidden, { ok: true, hidden: true });
@@ -929,6 +939,7 @@ test('desktop tray exposes safe recovery and privacy actions', () => {
     const state = main.createDesktopTray(electron, deps, () => { quitRequested = true; });
     assert.equal(state.tray.tooltip, 'InterviewCoder Local Rebuild');
     assert.equal(menuTemplate.some((item) => item.label === 'Hide from screen sharing'), true);
+    assert.equal(menuTemplate.some((item) => item.label === 'Overlay click-through'), true);
     menuTemplate.find((item) => item.label === 'Quit InterviewCoder').click();
     assert.equal(quitRequested, true);
   } finally {

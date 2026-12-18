@@ -17,7 +17,7 @@ test('allowlist contains every renderer command', () => {
     'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'privacy.clear-local-data', 'window.toggle-boss-key', 'window.show-dashboard',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
     'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
-    'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
+    'overlay.set-visible', 'overlay.set-bounds', 'overlay.set-click-through', 'capabilities.get', 'app.get-version',
   ]);
   assert.equal(Object.isFrozen(SCHEMAS), true);
   assert.equal(Object.isFrozen(SCHEMAS['session.start']), true);
@@ -98,6 +98,8 @@ test('desktop privacy commands validate strict payloads', () => {
   assert.equal(validateCommand('privacy.get-status', {}).ok, true);
   assert.equal(validateCommand('privacy.set-shared-stealth', { enabled: true }).ok, true);
   assert.equal(validateCommand('privacy.set-shared-stealth', { enabled: 'yes' }).ok, false);
+  assert.equal(validateCommand('overlay.set-click-through', { enabled: true }).ok, true);
+  assert.equal(validateCommand('overlay.set-click-through', { enabled: 'yes' }).ok, false);
   assert.equal(validateCommand('privacy.set-minimize-to-tray', { enabled: true }).ok, true);
   assert.equal(validateCommand('privacy.clear-local-data', { scope: 'all' }).ok, true);
   assert.equal(validateCommand('privacy.clear-local-data', { scope: 'sessions' }).ok, false);

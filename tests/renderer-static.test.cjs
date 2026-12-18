@@ -179,3 +179,12 @@ test('overlay renderer uses only the narrow local bridge', () => {
   assert.match(overlay, /suggestion\.failed/);
   assert.match(overlay, /suggestion\.fallback/);
 });
+
+test('dashboard exposes an overlay click-through privacy control', () => {
+  const html = read('index.html');
+  const app = read('app.js');
+  assert.match(html, /id="overlay-click-through"/);
+  assert.match(html, /Allow clicks to pass through the overlay/i);
+  assert.match(app, /overlay\.set-click-through/);
+  assert.match(app, /overlayClickThrough/);
+});

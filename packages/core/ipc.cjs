@@ -13,7 +13,7 @@ const COMMANDS = Object.freeze([
   'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'privacy.clear-local-data', 'window.toggle-boss-key', 'window.show-dashboard',
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
   'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
-  'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
+  'overlay.set-visible', 'overlay.set-bounds', 'overlay.set-click-through', 'capabilities.get', 'app.get-version',
 ]);
 
 const schemas = {
@@ -80,6 +80,7 @@ const schemas = {
   'window.show-dashboard': { required: [], fields: {} },
   'overlay.set-visible': { required: ['visible'], fields: { visible: 'boolean' } },
   'overlay.set-bounds': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
+  'overlay.set-click-through': { required: ['enabled'], fields: { enabled: 'boolean' } },
   'capabilities.get': { required: [], fields: { deep: 'boolean' } },
   'app.get-version': { required: [], fields: {} },
 };

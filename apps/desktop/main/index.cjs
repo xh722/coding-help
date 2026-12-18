@@ -386,7 +386,7 @@ function createAppDependencies(options = {}) {
   const shellSettingsStore = options.shellSettingsStore || (options.shellSettingsPath ? createDesktopShellSettingsStore(options.shellSettingsPath) : null);
   let shellSettings = DEFAULT_DESKTOP_SHELL_SETTINGS;
   try { shellSettings = normalizeDesktopShellSettings(shellSettingsStore?.read?.() || DEFAULT_DESKTOP_SHELL_SETTINGS); } catch { shellSettings = DEFAULT_DESKTOP_SHELL_SETTINGS; }
-  const shellState = { bossKeyHidden: false, trayAvailable: false, appQuitting: false, overlayVisible: false, registeredShortcuts: new Set(), protectedWindows: new Set() };
+  const shellState = { bossKeyHidden: false, trayAvailable: false, appQuitting: false, overlayVisible: false, registeredShortcuts: new Set(), protectedWindows: new Set(), overlayInteractionApplied: false };
   const sharedStealthSupported = platform === 'win32' || platform === 'darwin';
   function getShellStatus() {
     const windowKinds = ['dashboard', 'overlay', ...(windows.regionPicker ? ['region-picker'] : [])];
@@ -396,6 +396,8 @@ function createAppDependencies(options = {}) {
       sharedStealthSupported,
       sharedStealthApplied: sharedStealthSupported && shellSettings.sharedStealth && windowKinds.length > 0 && protectedCount === windowKinds.length,
       minimizeToTray: shellSettings.minimizeToTray,
+      overlayClickThrough: shellSettings.overlayClickThrough,
+      overlayClickThroughApplied: shellState.overlayInteractionApplied,
       bossKeyHidden: shellState.bossKeyHidden,
       trayAvailable: shellState.trayAvailable,
       overlayVisible: shellState.overlayVisible,
@@ -482,6 +484,25 @@ function createAppDependencies(options = {}) {
       publishShellStatus();
       return { ok: true, ...getShellStatus() };
     } catch { return { ok: false, error: { code: 'PRIVACY_SETTINGS_FAILED', message: 'Tray behavior settings could not be saved.' } }; }
+  }
+  function applyOverlayClickThrough() {
+    const overlay = windows.overlay;
+    shellState.overlayInteractionApplied = false;
+    if (!overlay || overlay.isDestroyed?.() || typeof overlay.setIgnoreMouseEvents !== 'function') return false;
+    try {
+      overlay.setIgnoreMouseEvents(shellSettings.overlayClickThrough, { forward: true });
+      shellState.overlayInteractionApplied = true;
+      return true;
+    } catch { return false; }
+  }
+  function setOverlayClickThrough(enabled) {
+    try {
+      shellSettings = normalizeDesktopShellSettings({ ...shellSettings, overlayClickThrough: enabled });
+      shellSettingsStore?.write?.(shellSettings);
+      applyOverlayClickThrough();
+      publishShellStatus();
+      return { ok: true, ...getShellStatus() };
+    } catch { return { ok: false, error: { code: 'OVERLAY_SETTINGS_FAILED', message: 'Overlay interaction settings could not be saved.' } }; }
   }
   function setTrayAvailable(available) { shellState.trayAvailable = available === true; publishShellStatus(); }
   function setAppQuitting(value) { shellState.appQuitting = value === true; }
@@ -1163,6 +1184,7 @@ function createAppDependencies(options = {}) {
     },
     'capture.get-displays': () => capture.getDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': () => ocrPrimaryDisplay(), 'capture.ocr-region': (region) => ocrDisplayRegion(region), 'capture.pick-ocr-region': () => pickOcrRegion(), 'capture.region-selected': (region) => selectOcrRegion(region), 'capture.region-cancel': () => { closeRegionPicker(); return { ok: true, cancelled: true }; },
     'overlay.set-visible': ({ visible }) => setOverlayVisible(visible),
+    'overlay.set-click-through': ({ enabled }) => setOverlayClickThrough(enabled),
     'overlay.set-bounds': (bounds) => { const overlay = windows.overlay; if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } }; if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return { ok: false, error: { code: 'INVALID_BOUNDS', message: 'Invalid overlay bounds' } }; overlay.setBounds(bounds); return { ok: true, bounds: { ...bounds } }; },
     'app.get-version': () => electron?.app?.getVersion?.() || options.version || DEFAULT_VERSION,
   };
@@ -1199,6 +1221,7 @@ function createAppDependencies(options = {}) {
     loaded?.catch?.(() => { broadcast({ type: 'app.error', message: 'A desktop page could not be loaded.' }); });
     windows[windowKey] = win;
     applySharedStealth(kind, win);
+    if (isOverlay) applyOverlayClickThrough();
     if (shellState.bossKeyHidden) win.hide?.();
     publishShellStatus();
     return win;
@@ -1220,7 +1243,7 @@ function createAppDependencies(options = {}) {
     shutdownPromise ||= serialize(async () => { unregisterDesktopShortcuts(electron?.globalShortcut); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await codingQueue; await persistenceQueue; await stopApi(); });
     return shutdownPromise;
   };
-  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, career, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, shellSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, registerDesktopShortcuts, unregisterDesktopShortcuts, getShellStatus, setSharedStealth, setMinimizeToTray, setTrayAvailable, setAppQuitting, toggleBossKey, showDashboard, setOverlayVisible, ocrPrimaryDisplay, emit };
+  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, career, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, shellSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, registerDesktopShortcuts, unregisterDesktopShortcuts, getShellStatus, setSharedStealth, setMinimizeToTray, setOverlayClickThrough, setTrayAvailable, setAppQuitting, toggleBossKey, showDashboard, setOverlayVisible, ocrPrimaryDisplay, emit };
 }
 
 function createDesktopTray(electron, deps, requestQuit) {
@@ -1240,6 +1263,7 @@ function createDesktopTray(electron, deps, requestQuit) {
       { label: status.overlayVisible ? 'Hide overlay' : 'Show overlay', click: () => { deps.setOverlayVisible(!status.overlayVisible); refreshMenu(); } },
       { type: 'separator' },
       { label: 'Hide from screen sharing', type: 'checkbox', checked: status.sharedStealth, enabled: status.sharedStealthSupported, click: (item) => { deps.setSharedStealth(item.checked); refreshMenu(); } },
+      { label: 'Overlay click-through', type: 'checkbox', checked: status.overlayClickThrough, click: (item) => { deps.setOverlayClickThrough(item.checked); refreshMenu(); } },
       { type: 'separator' },
       { label: 'Quit InterviewCoder', click: requestQuit },
     ]);
