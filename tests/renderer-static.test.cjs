@@ -128,6 +128,9 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(app, /renderCodingComparison/);
   assert.match(app, /knowledgeSources/);
   assert.match(app, /renderKnowledgeSources/);
+  assert.match(app, /renderQuestionGroups/);
+  assert.match(read('index.html'), /id="review-question-groups"/);
+  assert.match(read('index.html'), /id="review-question-groups-status"/);
   assert.match(app, /coding\.analyze-text/);
   assert.match(app, /navigator\.clipboard/);
   assert.match(app, /privacy\.get-status/);

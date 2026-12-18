@@ -452,6 +452,9 @@ test('main returns a structured review for a saved session without transcript te
   assert.equal(result.ok, true);
   assert.equal(result.review.sessionId, 'saved-1');
   assert.equal(result.review.questionCount, 1);
+  assert.equal(result.review.questionGroups.length, 1);
+  assert.equal(result.review.questionGroups[0].category, 'technical');
+  assert.equal(result.review.questionGroups[0].hasFinalAnswer, false);
   assert.doesNotMatch(JSON.stringify(result), /private question/);
   const missing = await deps.router.dispatch('session.review', { id: 'missing' }, { source: 'renderer', windowId: 1 });
   assert.deepEqual(missing, { ok: false, error: { code: 'SESSION_NOT_FOUND', message: 'Session was not found.' } });
@@ -1051,7 +1054,7 @@ test('main persists session lifecycle and provider events through the session AP
   assert.equal(persisted[0].type, 'session.created');
   assert.equal(persisted.some((event) => event.type === 'transcript.partial'), false);
   assert.deepEqual(persisted.slice(1).map((event) => event.type), [
-    'audio.started', 'capture.started', 'transcript.final', 'suggestion', 'audio.paused', 'session.paused', 'audio.resumed', 'session.resumed', 'audio.stopped', 'session.stopped', 'capture.stopped',
+    'audio.started', 'capture.started', 'transcript.final', 'interview.question-detected', 'suggestion', 'audio.paused', 'session.paused', 'audio.resumed', 'session.resumed', 'audio.stopped', 'session.stopped', 'capture.stopped',
   ]);
 });
 

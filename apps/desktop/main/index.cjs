@@ -594,7 +594,7 @@ function createAppDependencies(options = {}) {
     broadcast(event); persistEvent(event);
     if (event?.type === 'transcript.final') {
       const detection = analyzeInterviewQuestion(event.text);
-      broadcast({ type: 'interview.question-detected', ...detection, timestamp: event.timestamp || clock() });
+      emit({ type: 'interview.question-detected', ...detection, timestamp: event.timestamp || clock() });
       requestSuggestion(event.text, { language: event.language, timestamp: event.timestamp, detection }, event);
     }
   };
@@ -891,18 +891,27 @@ function createAppDependencies(options = {}) {
         const [primaryResult, ...alternateResults] = await Promise.all([primaryRun, ...alternateRuns]);
         if (controller.signal.aborted) throw Object.assign(new Error('Coding answer generation was cancelled.'), { name: 'AbortError' });
         const normalized = primaryResult?.ok === false ? primaryResult : { ok: true, ...primaryResult };
-        const result = attachKnowledgeSources({ type: 'coding-answer.result', ...normalized, timestamp: clock() }, selectedKnowledge.sources);
+        const resultTimestamp = clock();
+        const result = attachKnowledgeSources({ type: 'coding-answer.result', ...normalized, timestamp: resultTimestamp }, selectedKnowledge.sources);
         broadcast(result);
+        const safeCode = typeof normalized?.code === 'string' && /^[A-Z0-9_.-]{1,80}$/.test(normalized.code) ? normalized.code : null;
+        persistEvent(normalized?.ok === false
+          ? { type: 'coding-answer.failed', code: safeCode || 'CODING_ASSISTANT_UNAVAILABLE', timestamp: resultTimestamp }
+          : { type: 'coding-answer.result', ok: true, status: 'ready', source: normalized?.source === 'remote' ? 'remote' : 'local', knowledgeSourceCount: selectedKnowledge.sources.length, timestamp: resultTimestamp });
         if (alternateResults.length) {
           const variants = [{ model: codingModelLabel, ...normalized }, ...alternateResults.map(({ model, answer }) => ({ model, ...(answer?.ok === false ? answer : { ok: true, ...answer }) }))];
-          broadcast(attachKnowledgeSources({ type: 'coding-answer.comparison', variants, timestamp: clock() }, selectedKnowledge.sources));
+          const comparisonTimestamp = clock();
+          broadcast(attachKnowledgeSources({ type: 'coding-answer.comparison', variants, timestamp: comparisonTimestamp }, selectedKnowledge.sources));
+          persistEvent({ type: 'coding-answer.comparison', variantCount: variants.length, knowledgeSourceCount: selectedKnowledge.sources.length, timestamp: comparisonTimestamp });
         }
         return normalized;
       } catch {
         const failure = controller.signal.aborted
           ? { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled' }
           : { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' };
-        broadcast({ type: 'coding-answer.failed', ...failure, timestamp: clock() });
+        const failureTimestamp = clock();
+        broadcast({ type: 'coding-answer.failed', ...failure, timestamp: failureTimestamp });
+        persistEvent({ type: 'coding-answer.failed', code: failure.code, timestamp: failureTimestamp });
         return failure;
       } finally {
         if (codingAbortController === controller) codingAbortController = null;
