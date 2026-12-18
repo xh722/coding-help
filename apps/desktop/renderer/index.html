@@ -19,6 +19,18 @@
       </div>
       <p id="privacy-status-detail" class="muted" role="status" aria-live="polite">Loading desktop privacy status…</p>
     </section>
+    <section class="card privacy-center" aria-labelledby="privacy-center-heading">
+      <div class="card-heading"><div><p class="eyebrow">PRIVACY CENTER</p><h2 id="privacy-center-heading">Know what stays local</h2></div><button id="privacy-check" type="button" class="secondary">Check now</button></div>
+      <p id="privacy-data-flow" class="muted" role="status" aria-live="polite">Checking data flow…</p>
+      <div id="privacy-data-summary" class="privacy-data-summary">
+        <div><strong id="privacy-sessions-count">0</strong><span>Saved sessions</span></div>
+        <div><strong id="privacy-knowledge-count">0</strong><span>Knowledge documents</span></div>
+        <div><strong id="privacy-career-count">0</strong><span>Career records</span></div>
+        <div><strong id="privacy-model-status">Local only</strong><span>Model configuration</span></div>
+      </div>
+      <div class="privacy-danger-zone"><div><strong>Clear local data</strong><p class="muted">Deletes saved sessions, knowledge documents, applications, offers, model settings and login credentials. Shared stealth and tray preferences are kept.</p></div><button id="privacy-clear-local-data" type="button" class="danger">Clear local data</button></div>
+      <p id="privacy-clear-status" class="muted" role="status" aria-live="polite"></p>
+    </section>
     <section class="card login-card" aria-labelledby="login-heading">
       <div class="card-heading"><div><p class="eyebrow">ACCOUNT</p><h2 id="login-heading">Local session</h2></div><span id="auth-badge" class="badge">Signed out</span></div>
       <form id="login-form" class="form-grid">

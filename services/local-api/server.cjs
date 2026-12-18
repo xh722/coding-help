@@ -196,6 +196,22 @@ function createLocalApi({ host = '127.0.0.1', port = 0, clock = () => Date.now()
       const value = server && server.address();
       return typeof value === 'object' && value ? { host: value.address, port: value.port } : { host, port };
     },
+    getSessionCount() {
+      return sessions.size;
+    },
+    clearAuthTokens() {
+      accessTokens.clear();
+      refreshTokens.clear();
+    },
+    clearSessions() {
+      const deleted = sessions.size;
+      sessions.clear();
+      if (storagePath) {
+        try { fs.unlinkSync(storagePath); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+        try { fs.unlinkSync(`${storagePath}.tmp`); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+      }
+      return { deleted };
+    },
   };
 }
 

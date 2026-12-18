@@ -89,7 +89,18 @@ function createCareerStore(filePath, { fs: fileSystem = fs, clock = () => Date.n
   function updateOffer(id, patch = {}) { const index = offers.findIndex((item) => item.id === id); if (index < 0) return null; const item = normalizeOffer(patch, { ...offers[index], updatedAt: Number(clock()) }); offers[index] = item; persist(); return publicOffer(item); }
   function deleteOffer(id) { const before = offers.length; offers = offers.filter((item) => item.id !== id); if (offers.length !== before) persist(); return offers.length !== before; }
 
-  return { path: target, snapshot, addApplication, updateApplication, deleteApplication, addOffer, updateOffer, deleteOffer };
+  function clearData() {
+    const deleted = applications.length + offers.length;
+    applications = [];
+    offers = [];
+    if (target) {
+      try { fileSystem.unlinkSync(target); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+      try { fileSystem.unlinkSync(`${target}.tmp`); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+    }
+    return { deleted };
+  }
+
+  return { path: target, snapshot, addApplication, updateApplication, deleteApplication, addOffer, updateOffer, deleteOffer, clearData };
 }
 
 module.exports = { CAREER_VERSION, createCareerStore };

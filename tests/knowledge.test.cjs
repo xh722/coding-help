@@ -65,6 +65,22 @@ test('knowledge context is bounded, opt-in, and deletes documents atomically', (
   assert.deepEqual(store.listDocuments().map((item) => item.id), [second.id]);
 });
 
+test('knowledge clearData removes documents, settings, and persisted files', () => {
+  const target = tempPath();
+  try {
+    const store = createKnowledgeStore(target.file, { clock: () => 1700000000000 });
+    store.importDocument({ sourceName: 'notes.md', text: 'Keep this local.' });
+    store.setEnabled(false);
+    const result = store.clearData();
+    assert.deepEqual(result, { deleted: 1 });
+    assert.deepEqual(store.listDocuments(), []);
+    assert.deepEqual(store.getSettings(), { enabled: true, maxContextChars: 6000 });
+    assert.equal(fs.existsSync(target.file), false);
+  } finally {
+    fs.rmSync(target.directory, { recursive: true, force: true });
+  }
+});
+
 test('knowledge store rejects unsupported, empty, and oversized documents', () => {
   const store = createKnowledgeStore(null);
   assert.throws(() => store.importDocument({ sourceName: 'notes.docx', text: 'not supported' }), /supported/i);

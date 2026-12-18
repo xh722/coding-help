@@ -94,6 +94,7 @@ function createLocalSessionApiTransport({ ensureStarted }) {
     append: (token, id, event) => request('POST', `/sessions/${encodeURIComponent(id)}/events`, token, event),
     list: (token) => request('GET', '/sessions', token),
     delete: (token, id) => request('DELETE', `/sessions/${encodeURIComponent(id)}`, token),
+    clear: (token) => request('DELETE', '/sessions', token),
     backup: (token) => request('GET', '/backup', token),
     restore: (token, backup) => request('POST', '/backup', token, backup),
   };
@@ -390,6 +391,57 @@ function createAppDependencies(options = {}) {
       overlayVisible: shellState.overlayVisible,
       shortcuts: [...shellState.registeredShortcuts],
     };
+  }
+  function getDataInventory() {
+    const careerSnapshot = career.snapshot();
+    const model = effectiveModelSettings();
+    return {
+      sessions: Number(localApi.getSessionCount?.() || 0),
+      knowledgeDocuments: knowledge.listDocuments().length,
+      applications: careerSnapshot.applications.length,
+      offers: careerSnapshot.offers.length,
+      modelConfigured: Boolean(model.endpoint),
+      apiKeyStored: Boolean(model.apiKey || model.alternates?.some((profile) => profile.apiKey)),
+    };
+  }
+  async function getPrivacyStatus() {
+    const model = effectiveModelSettings();
+    return {
+      ok: true,
+      ...getShellStatus(),
+      platform,
+      dataInventory: getDataInventory(),
+      remoteDataFlow: model.endpoint ? 'model-on-demand' : 'local-only',
+      remoteDataDescription: model.endpoint ? 'Only model-backed features send their required input to the configured endpoint.' : 'No model endpoint is configured; interview data stays on this device unless you export it.',
+    };
+  }
+  async function clearLocalData() {
+    if (audioBusy()) return { ok: false, error: { code: 'PRIVACY_CLEAR_BUSY', message: 'Stop the interview session before clearing local data.' } };
+    await persistenceQueue;
+    try {
+      const cleared = [];
+      if (typeof localApi.clearSessions === 'function') localApi.clearSessions();
+      else if (typeof sessionApi.clear === 'function') {
+        const token = auth.getSession?.()?.accessToken;
+        if (token) await sessionApi.clear(token);
+      }
+      cleared.push('sessions');
+      knowledge.clearData?.();
+      cleared.push('knowledge');
+      career.clearData?.();
+      cleared.push('career');
+      modelSettingsStore?.clear?.();
+      savedModelSettings = null;
+      rebuildModelProviders();
+      cleared.push('model');
+      localApi.clearAuthTokens?.();
+      await auth.logout?.();
+      cleared.push('auth');
+      apiSessionId = null;
+      return { ok: true, cleared, dataInventory: getDataInventory() };
+    } catch {
+      return { ok: false, error: { code: 'PRIVACY_CLEAR_FAILED', message: 'Local data could not be cleared completely.' } };
+    }
   }
   function publishShellStatus() { broadcast({ type: 'shell.status', ...getShellStatus(), timestamp: clock() }); }
   function applySharedStealth(kind, win) {
@@ -955,9 +1007,10 @@ function createAppDependencies(options = {}) {
       codingAbortController.abort();
       return { ok: true, cancelled: true };
     },
-    'privacy.get-status': () => ({ ok: true, ...getShellStatus() }),
+    'privacy.get-status': () => getPrivacyStatus(),
     'privacy.set-shared-stealth': ({ enabled }) => setSharedStealth(enabled),
     'privacy.set-minimize-to-tray': ({ enabled }) => setMinimizeToTray(enabled),
+    'privacy.clear-local-data': ({ scope }) => scope === 'all' ? clearLocalData() : ({ ok: false, error: { code: 'INVALID_SCOPE', message: 'Only the all cleanup scope is supported.' } }),
     'window.toggle-boss-key': () => toggleBossKey(),
     'window.show-dashboard': () => showDashboard(),
     'knowledge.list': () => knowledgeSnapshot(),

@@ -10,7 +10,7 @@ const COMMANDS = Object.freeze([
   'interview.suggest', 'suggestion.cancel',
   'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region', 'capture.pick-ocr-region', 'capture.region-selected', 'capture.region-cancel',
   'coding.analyze-text', 'coding.cancel',
-  'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'window.toggle-boss-key', 'window.show-dashboard',
+  'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'privacy.clear-local-data', 'window.toggle-boss-key', 'window.show-dashboard',
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
   'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
   'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
@@ -75,6 +75,7 @@ const schemas = {
   'privacy.get-status': { required: [], fields: {} },
   'privacy.set-shared-stealth': { required: ['enabled'], fields: { enabled: 'boolean' } },
   'privacy.set-minimize-to-tray': { required: ['enabled'], fields: { enabled: 'boolean' } },
+  'privacy.clear-local-data': { required: ['scope'], fields: { scope: 'string' } },
   'window.toggle-boss-key': { required: [], fields: {} },
   'window.show-dashboard': { required: [], fields: {} },
   'overlay.set-visible': { required: ['visible'], fields: { visible: 'boolean' } },
@@ -119,6 +120,7 @@ function validateCommand(name, payload) {
   if (['capture.ocr-region', 'capture.region-selected'].includes(name) && (payload.x < 0 || payload.y < 0 || payload.width <= 0 || payload.height <= 0 || payload.x > 10000 || payload.y > 10000 || payload.width > 10000 || payload.height > 10000)) return { ok: false, error: 'region must be a positive bounded rectangle' };
   if (name === 'coding.analyze-text' && (!payload.text.trim() || payload.text.length > 32768)) return { ok: false, error: 'text must contain 1 to 32768 characters' };
   if (name === 'resume.optimize' && (!payload.text.trim() || payload.text.length > 30000)) return { ok: false, error: 'text must contain 1 to 30000 characters' };
+  if (name === 'privacy.clear-local-data' && payload.scope !== 'all') return { ok: false, error: 'scope must be all' };
   return { ok: true, value: { ...payload } };
 }
 

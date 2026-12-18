@@ -21,6 +21,7 @@
 | Electron Dashboard | 已完成 | 登录、会话控制、历史会话列表、转写列表、建议列表、错误提示、版本显示 |
 | Overlay 悬浮面板 | 已完成 | Local Mode 隐私指示器、转写、建议、录制/暂停/停止状态 |
 | 桌面隐私与快捷控制 | 已完成，Windows/macOS 需真实平台验收 | 共享隐身、Boss Key、托盘、关闭到托盘、全屏 OCR/Overlay 快捷键；Linux 明确提示窗口级共享隐身限制 |
+| 隐私状态中心 | 已完成 | 展示共享隐身是否真正应用、本地数据计数和模型数据流；支持二次确认后一键清理会话、知识库、求职、模型/API key 和登录凭据，保留隐身/托盘偏好 |
 | 本地登录 | 已完成 | 仅接受演示账户，支持刷新、退出和过期 token |
 | 本地 API | 已完成 | loopback 绑定、登录、刷新、用户、会话历史、事件、结构化错误；会话/事件可持久化恢复 |
 | 模型接入向导 | 已完成 | Dashboard 支持自动识别或显式选择 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages；连接测试、脱敏错误、本地保存和流式回答均可用，测试不会写入配置 |
@@ -73,6 +74,8 @@
 3. 模型名。
 
 如果要开启并行答案对比，展开 `Optional: compare up to 3 models in parallel`，添加备用 endpoint、模型名和协议；备用 API key 留空时会沿用已保存的同序号 key。`DESKTOP PRIVACY` 卡片可开关共享隐身和关闭到托盘；Windows/macOS 会调用窗口内容保护，Linux 会明确显示平台限制，此时可使用 Boss Key 和托盘隐藏窗口。
+
+紧邻桌面隐私卡片的 `PRIVACY CENTER` 会显示当前共享隐身是否已经应用到所有桌面窗口、本地保存的会话/知识库/求职数据数量，以及是否配置了远程模型。配置远程模型并不意味着所有数据持续上传，只有使用模型能力时才会发送该功能所需的输入。`Clear local data` 会二次确认并删除会话历史、知识库、求职看板、模型设置/API key、登录凭据和内存 token；共享隐身与关闭到托盘偏好会保留，清理后页面会自动刷新。
 
 先点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入但不会保存配置。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。验证成功后再点击 `Save model API`，即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
 

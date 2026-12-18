@@ -37,6 +37,11 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.doesNotMatch(app, /ipcRenderer|child_process/, 'app.js');
   assert.match(app, /window\.localRebuild\.invoke/);
   assert.match(app, /window\.localRebuild\.onEvent/);
+  assert.match(read('index.html'), /id="privacy-data-summary"/);
+  assert.match(read('index.html'), /id="privacy-clear-local-data"/);
+  assert.match(read('index.html'), /id="privacy-check"/);
+  assert.match(app, /privacy\.clear-local-data/);
+  assert.match(app, /privacy-data-summary/);
   assert.match(read('index.html'), /value="local-dev@example\.com"/);
   assert.match(read('index.html'), /id="screenshot-preview"/);
   assert.match(read('index.html'), /id="history-list"/);

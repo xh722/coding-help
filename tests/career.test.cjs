@@ -80,3 +80,19 @@ test('career store persists complete application and offer workflow fields', () 
   assert.equal(updatedOffer.location, 'New York');
   assert.equal(updatedOffer.notes, 'Ask about signing bonus');
 });
+
+test('career clearData removes applications, offers, and persisted file', () => {
+  const root = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'coding-help-career-clear-'));
+  const file = require('node:path').join(root, 'career.json');
+  try {
+    let id = 0;
+    const store = createCareerStore(file, { idFactory: () => `id-${++id}` });
+    store.addApplication({ company: 'Acme', role: 'Engineer' });
+    store.addOffer({ company: 'Acme', role: 'Engineer' });
+    assert.deepEqual(store.clearData(), { deleted: 2 });
+    assert.deepEqual(store.snapshot(), { applications: [], offers: [] });
+    assert.equal(require('node:fs').existsSync(file), false);
+  } finally {
+    require('node:fs').rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -14,7 +14,7 @@ test('allowlist contains every renderer command', () => {
     'interview.suggest', 'suggestion.cancel',
     'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region', 'capture.pick-ocr-region', 'capture.region-selected', 'capture.region-cancel',
     'coding.analyze-text', 'coding.cancel',
-    'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'window.toggle-boss-key', 'window.show-dashboard',
+    'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'privacy.clear-local-data', 'window.toggle-boss-key', 'window.show-dashboard',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
     'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
     'overlay.set-visible', 'overlay.set-bounds', 'capabilities.get', 'app.get-version',
@@ -99,6 +99,9 @@ test('desktop privacy commands validate strict payloads', () => {
   assert.equal(validateCommand('privacy.set-shared-stealth', { enabled: true }).ok, true);
   assert.equal(validateCommand('privacy.set-shared-stealth', { enabled: 'yes' }).ok, false);
   assert.equal(validateCommand('privacy.set-minimize-to-tray', { enabled: true }).ok, true);
+  assert.equal(validateCommand('privacy.clear-local-data', { scope: 'all' }).ok, true);
+  assert.equal(validateCommand('privacy.clear-local-data', { scope: 'sessions' }).ok, false);
+  assert.equal(validateCommand('privacy.clear-local-data', {}).ok, false);
   assert.equal(validateCommand('window.toggle-boss-key', {}).ok, true);
   assert.equal(validateCommand('window.show-dashboard', {}).ok, true);
 });

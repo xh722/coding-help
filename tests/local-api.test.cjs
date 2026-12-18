@@ -217,3 +217,26 @@ test('local API imports a validated backup atomically and rejects id conflicts',
     assert.deepEqual(afterConflict.body.map((session) => session.id), ['imported-session']);
   } finally { await api.stop(); }
 });
+
+test('local API clearSessions removes all persisted sessions', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-api-clear-'));
+  const storagePath = path.join(root, 'sessions.json');
+  const api = createLocalApi({ host: '127.0.0.1', port: 0, storagePath });
+  await api.start();
+  const base = `http://${api.address().host}:${api.address().port}`;
+  try {
+    const login = await request(base, '/auth/login', { method: 'POST', body: JSON.stringify({ email: 'local-dev@example.com', password: 'local-dev-password' }) });
+    const headers = { authorization: `Bearer ${login.body.accessToken}` };
+    await request(base, '/sessions', { method: 'POST', headers, body: JSON.stringify({ title: 'Clear me' }) });
+    assert.equal((await request(base, '/sessions', { headers })).body.length, 1);
+    assert.deepEqual(api.clearSessions(), { deleted: 1 });
+    assert.deepEqual((await request(base, '/sessions', { headers })).body, []);
+    assert.equal(fs.existsSync(storagePath), false);
+    api.clearAuthTokens();
+    const unauthorizedAfterWipe = await request(base, '/sessions', { headers });
+    assert.equal(unauthorizedAfterWipe.response.status, 401);
+  } finally {
+    await api.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

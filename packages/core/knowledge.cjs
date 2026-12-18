@@ -206,7 +206,19 @@ function createKnowledgeStore(filePath, { fs = nodeFs, clock = () => Date.now(),
     return getSettings();
   }
 
-  return { importDocument, listDocuments, search, buildContext, deleteDocument, getSettings, setEnabled };
+  function clearData() {
+    const deleted = documents.length;
+    documents = [];
+    enabled = true;
+    maxContextChars = DEFAULT_MAX_CONTEXT_CHARS;
+    if (target) {
+      try { fs.unlinkSync(target); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+      try { fs.unlinkSync(`${target}.tmp`); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+    }
+    return { deleted };
+  }
+
+  return { importDocument, listDocuments, search, buildContext, deleteDocument, getSettings, setEnabled, clearData };
 }
 
 module.exports = {

@@ -36,6 +36,38 @@ test('preload exposes only the narrow localRebuild bridge', async () => {
   assert.deepEqual(await api.invoke('app.get-version', {}), ['local-rebuild:invoke', 'app.get-version', {}]);
 });
 
+test('privacy status exposes a bounded local data cleanup command', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-privacy-main-'));
+  const sessionStorePath = path.join(root, 'sessions.json');
+  const settingsPath = path.join(root, 'model.json');
+  const knowledgePath = path.join(root, 'knowledge.json');
+  const careerPath = path.join(root, 'career.json');
+  const authPath = path.join(root, 'auth.json');
+  const shellSettingsPath = path.join(root, 'shell.json');
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({ platform: 'linux', sessionStorePath, settingsPath, knowledgePath, careerPath, storePath: authPath, shellSettingsPath });
+  t.after(async () => { await deps.shutdown(); fs.rmSync(root, { recursive: true, force: true }); });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send() {} } };
+  const context = { source: 'renderer', windowId: 1 };
+  deps.knowledge.importDocument({ sourceName: 'resume.md', text: 'Private project notes.' });
+  deps.career.addApplication({ company: 'Acme', role: 'Engineer' });
+  deps.setSharedStealth(false);
+  const savedModel = await deps.router.dispatch('settings.save-model', { endpoint: 'https://model.example/v1', apiKey: 'secret-key', model: 'coder' }, context);
+  assert.equal(savedModel.configured, true);
+  const status = await deps.router.dispatch('privacy.get-status', {}, context);
+  assert.equal(status.ok, true);
+  assert.equal(status.sharedStealthSupported, false);
+  assert.equal(typeof status.dataInventory, 'object');
+  assert.deepEqual(status.dataInventory, { sessions: 0, knowledgeDocuments: 1, applications: 1, offers: 0, modelConfigured: true, apiKeyStored: true });
+  assert.equal('apiKey' in status, false);
+  const cleared = await deps.router.dispatch('privacy.clear-local-data', { scope: 'all' }, context);
+  assert.equal(cleared.ok, true);
+  assert.deepEqual(cleared.cleared, ['sessions', 'knowledge', 'career', 'model', 'auth']);
+  assert.equal(Object.hasOwn(cleared, 'apiKey'), false);
+  assert.deepEqual(cleared.dataInventory, { sessions: 0, knowledgeDocuments: 0, applications: 0, offers: 0, modelConfigured: false, apiKeyStored: false });
+  for (const file of [settingsPath, knowledgePath, careerPath, authPath, sessionStorePath]) assert.equal(fs.existsSync(file), false, file);
+  assert.deepEqual(JSON.parse(fs.readFileSync(shellSettingsPath, 'utf8')).settings, { sharedStealth: false, minimizeToTray: true });
+});
+
 test('preload event callbacks receive payload without sender metadata and can be removed', () => {
   const fake = fakeBridge();
   const api = preload.installBridge(fake);
