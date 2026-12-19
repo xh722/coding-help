@@ -84,6 +84,16 @@ function parseChecksums(root) {
   return [...entries].map(([file, checksum]) => ({ file, checksum }));
 }
 
+function canonicalizeInstallerManifest(input, output) {
+  const manifest = readJson(path.resolve(input));
+  const manifestFile = path.basename(output);
+  const canonicalInstaller = manifestFile.replace(/\.manifest\.json$/, '.exe');
+  if (canonicalInstaller === manifestFile || !canonicalInstaller.endsWith('.exe') || !canonicalInstaller.includes('windows-x64-setup')) throw new Error(`Invalid canonical installer manifest output: ${output}`);
+  manifest.installer = canonicalInstaller;
+  fs.writeFileSync(path.resolve(output), `${JSON.stringify(manifest, null, 2)}\n`);
+  return manifest;
+}
+
 function verifyReleaseAssets(directory, options = {}) {
   const root = path.resolve(directory || process.env.CODING_HELP_RELEASE_DIR || path.join(__dirname, '..', 'dist', 'release'));
   const scope = options.scope || 'all';
@@ -109,6 +119,15 @@ function writeChecksums(directory) {
 
 if (require.main === module) {
   const args = process.argv.slice(2);
+  const canonicalizeIndex = args.indexOf('--canonicalize-installer-manifest');
+  if (canonicalizeIndex !== -1) {
+    const input = args[canonicalizeIndex + 1];
+    const output = args[canonicalizeIndex + 2];
+    if (!input || !output) throw new Error('Usage: --canonicalize-installer-manifest <input> <output>');
+    canonicalizeInstallerManifest(input, output);
+    console.log(`Canonical installer manifest written: ${output}`);
+    return;
+  }
   const directory = args.find((arg) => !arg.startsWith('--'));
   const scope = args.find((arg) => arg.startsWith('--scope='))?.slice('--scope='.length) || 'all';
   if (args.includes('--write-checksums')) {
@@ -120,4 +139,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { expectedReleaseFiles, parseChecksums, releaseAssetScopes, verifyReleaseAssets, writeChecksums };
+module.exports = { canonicalizeInstallerManifest, expectedReleaseFiles, parseChecksums, releaseAssetScopes, verifyReleaseAssets, writeChecksums };

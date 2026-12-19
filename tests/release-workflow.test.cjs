@@ -12,6 +12,7 @@ test('release workflow locks tag, platform, install, and final publication gates
   assert.match(workflow, /npm run check:release-tag/);
   assert.match(workflow, /node tools\/release-assets\.cjs dist\/release --scope=linux/);
   assert.match(workflow, /node tools\/release-assets\.cjs dist\/release --scope=windows/);
+  assert.match(workflow, /--canonicalize-installer-manifest/);
   assert.match(workflow, /node tools\/release-assets\.cjs release-assets --write-checksums/);
   assert.match(workflow, /node tools\/release-assets\.cjs release-assets --verify-checksums/);
   assert.match(workflow, /Install and exercise Windows installer/);

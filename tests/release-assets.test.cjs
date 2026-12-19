@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const {
+  canonicalizeInstallerManifest,
   expectedReleaseFiles,
   releaseAssetScopes,
   verifyReleaseAssets,
@@ -68,6 +69,21 @@ test('release asset checker validates the complete set and checksum coverage', (
     const result = verifyReleaseAssets(root, { requireChecksums: true });
     assert.equal(result.files.length, 8);
     assert.equal(result.checksumEntries.length, 8);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('release staging canonicalizes the versioned installer manifest filename', () => {
+  const root = fixtureRoot();
+  try {
+    const input = path.join(root, 'versioned-installer.manifest.json');
+    const output = path.join(root, 'interviewcoder-local-rebuild-windows-x64-setup.manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'interviewcoder-local-rebuild-windows-x64-setup.manifest.json'), 'utf8'));
+    manifest.installer = 'interviewcoder-local-rebuild-windows-x64-setup-0.9.4.exe';
+    fs.writeFileSync(input, JSON.stringify(manifest));
+    canonicalizeInstallerManifest(input, output);
+    assert.equal(JSON.parse(fs.readFileSync(output, 'utf8')).installer, path.basename(output).replace('.manifest.json', '.exe'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

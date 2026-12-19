@@ -176,7 +176,7 @@ jobs:
           Copy-Item "$bundle\bundle-manifest.json" "$release\interviewcoder-local-rebuild-windows-x64.bundle-manifest.json"
           Copy-Item "$bundle\sbom.cdx.json" "$release\interviewcoder-local-rebuild-windows-x64.sbom.cdx.json"
           Copy-Item "dist/interviewcoder-local-rebuild-windows-x64-setup-$version.exe" "$release\interviewcoder-local-rebuild-windows-x64-setup.exe"
-          Copy-Item "dist/interviewcoder-local-rebuild-windows-x64-setup-$version.exe.manifest.json" "$release\interviewcoder-local-rebuild-windows-x64-setup.manifest.json"
+          node tools/release-assets.cjs --canonicalize-installer-manifest "dist/interviewcoder-local-rebuild-windows-x64-setup-$version.exe.manifest.json" "$release\interviewcoder-local-rebuild-windows-x64-setup.manifest.json"
           node tools/release-assets.cjs dist/release --scope=windows
 
       - name: Upload Windows release assets
