@@ -825,6 +825,69 @@ test('main OCR crops a bounded region before recognition and reuses the coding p
   assert.equal(events.some((event) => event.type === 'screen-ocr.result' && event.region), true);
 });
 
+test('display topology changes are broadcast and listeners are removed on shutdown', async () => {
+  const events = [];
+  const listeners = new Map();
+  const displays = [{ id: 'primary', bounds: { x: 0, y: 0, width: 1920, height: 1080 } }];
+  const screen = {
+    getPrimaryDisplay: () => displays[0],
+    getAllDisplays: () => displays,
+    on: (eventName, listener) => listeners.set(eventName, listener),
+    removeListener: (eventName, listener) => { if (listeners.get(eventName) === listener) listeners.delete(eventName); },
+  };
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({ screen });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+
+  displays.push({ id: 'secondary', bounds: { x: -2560, y: 0, width: 2560, height: 1440 } });
+  listeners.get('display-added')();
+  assert.deepEqual(events.at(-1), {
+    type: 'capture.displays-changed',
+    displays: [
+      { id: 'primary', bounds: { x: 0, y: 0, width: 1920, height: 1080 }, primary: true },
+      { id: 'secondary', bounds: { x: -2560, y: 0, width: 2560, height: 1440 }, primary: false },
+    ],
+    reason: 'display-added',
+    timestamp: events.at(-1).timestamp,
+  });
+
+  await deps.shutdown();
+  assert.equal(listeners.size, 0);
+});
+
+test('screenshots use the selected display dimensions instead of a fixed thumbnail size', async (t) => {
+  let captureOptions;
+  const display = { id: 'ultrawide', bounds: { x: -3440, y: 0, width: 3440, height: 1440 } };
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    screen: { getPrimaryDisplay: () => display, getAllDisplays: () => [display] },
+    desktopCapturer: { getSources: async (options) => { captureOptions = options; return [{ display_id: 'ultrawide', thumbnail: { toDataURL: () => 'data:image/png;base64,fixture' } }]; } },
+  });
+  t.after(() => deps.shutdown());
+
+  const result = await deps.router.dispatch('capture.take-screenshot', { displayId: 'ultrawide' }, { source: 'renderer', windowId: 1 });
+  assert.equal(result.ok, true);
+  assert.deepEqual(captureOptions, { types: ['screen'], thumbnailSize: { width: 3440, height: 1440 } });
+});
+
+test('main normalizes fractional OCR regions and rejects regions outside the selected display', async (t) => {
+  const thumbnail = {
+    getSize: () => ({ width: 1000, height: 800 }),
+    crop: (rectangle) => ({ toPNG: () => Buffer.from(JSON.stringify(rectangle)) }),
+  };
+  const display = { id: 'display-1', bounds: { x: 0, y: 0, width: 1000, height: 800 } };
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    screen: { getPrimaryDisplay: () => display, getAllDisplays: () => [display] },
+    desktopCapturer: { getSources: async () => [{ display_id: 'display-1', thumbnail }] },
+    screenOcr: { recognize: async ({ png }) => ({ ok: true, text: png.toString(), language: 'eng', chars: png.length }) },
+  });
+  t.after(() => deps.shutdown());
+
+  const normalized = await deps.router.dispatch('capture.ocr-region', { displayId: 'display-1', x: 10.9, y: 20.8, width: 100.7, height: 50.4 }, { source: 'renderer', windowId: 1 });
+  assert.deepEqual(normalized.region, { x: 10, y: 20, width: 100, height: 50 });
+  const invalid = await deps.router.dispatch('capture.ocr-region', { displayId: 'display-1', x: 950, y: 0, width: 100, height: 10 }, { source: 'renderer', windowId: 1 });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.error.code, 'INVALID_REGION');
+});
+
 test('edited Coding text returns a safe local configuration result without a model', async (t) => {
   const events = [];
   const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({ clock: () => 100 });

@@ -208,4 +208,6 @@ test('dashboard exposes a selectable display for screenshot and OCR flows', () =
   assert.match(app, /capture\.get-displays/);
   assert.match(app, /displayId/);
   assert.match(app, /capture\.pick-ocr-region/);
+  assert.match(app, /capture\.displays-changed/);
+  assert.match(app, /capture\.region-picker-invalidated/);
 });

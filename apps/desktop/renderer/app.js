@@ -258,7 +258,7 @@
     select.disabled = !state.displays.length || !state.auth;
     $('screen-display-refresh').disabled = !state.auth;
   }
-  async function refreshDisplays() { const displays = await call('capture.get-displays'); if (Array.isArray(displays)) renderDisplays(displays); }
+  async function refreshDisplays(options = {}) { const displays = await call('capture.get-displays', {}, { silent: options.silent === true }); if (Array.isArray(displays)) renderDisplays(displays); }
   function renderShellStatus(status) { state.shellStatus = status || null; const supported = Boolean(status?.sharedStealthSupported); const enabled = Boolean(status?.sharedStealth); const applied = Boolean(status?.sharedStealthApplied); $('privacy-shared-stealth').checked = enabled; $('privacy-shared-stealth').disabled = !supported; $('privacy-minimize-to-tray').checked = status?.minimizeToTray !== false; $('overlay-click-through').checked = Boolean(status?.overlayClickThrough); $('overlay-click-through').disabled = false; $('privacy-status').textContent = supported ? (enabled && applied ? 'Protected' : enabled ? 'Pending' : 'Unprotected') : 'OS limitation'; $('privacy-status').className = `badge${supported && enabled && applied ? ' active' : ''}`; $('privacy-status-detail').textContent = supported ? (enabled && applied ? 'Dashboard, overlay and temporary OCR windows are excluded from supported screen sharing and recording paths.' : enabled ? 'Protection is enabled but has not been applied to every desktop window yet.' : 'Shared stealth is off; the app may appear in screen sharing.') : 'This platform does not expose reliable window-level screen sharing protection; Boss Key and tray hiding remain available.'; $('boss-key').textContent = status?.bossKeyHidden ? 'Show windows (Boss Key)' : 'Boss Key'; }
   function renderPrivacyStatus(status) { if (!status) return; renderShellStatus(status); const summary = $('privacy-data-summary'); if (!summary) return; const inventory = status.dataInventory || {}; $('privacy-sessions-count').textContent = String(inventory.sessions || 0); $('privacy-knowledge-count').textContent = String(inventory.knowledgeDocuments || 0); $('privacy-career-count').textContent = String((inventory.applications || 0) + (inventory.offers || 0)); $('privacy-model-status').textContent = inventory.modelConfigured ? (inventory.apiKeyStored ? 'API saved' : 'Endpoint saved') : 'Local only'; $('privacy-data-flow').textContent = status.remoteDataDescription || (status.remoteDataFlow === 'model-on-demand' ? 'Remote model is configured; data leaves this device only when you use a model-backed feature.' : 'No remote model is configured; interview data stays on this device unless you export it.'); }
   async function refreshAudio() { renderAudio(await call('audio.get-status')); }
@@ -336,6 +336,13 @@
     if (event.type === 'shell.status') renderShellStatus(event);
     if (event.type === 'audio.status') renderAudio(event);
     if (event.type === 'audio.error' || event.type === 'session.error' || event.type === 'session.persistence-error' || event.type === 'transcription.error' || event.type === 'transcription.config-error') error(event.message || 'Input failed');
+    if (event.type === 'capture.displays-changed') {
+      const previous = selectedDisplayId();
+      renderDisplays(event.displays);
+      const current = selectedDisplayId();
+      $('screen-ocr-status').textContent = previous && current && previous !== current ? 'Display list changed; using the available display.' : 'Display list updated.';
+    }
+    if (event.type === 'capture.region-picker-invalidated') $('screen-ocr-status').textContent = event.reason === 'display-changed' ? 'Display changed while selecting; please start again.' : 'Selected display was disconnected; please choose another display.';
     if (event.type === 'screen-ocr.started') { const display = state.displays.find((item) => String(item.id) === String(event.display)); $('screen-ocr-status').textContent = `Recognizing ${display?.primary ? 'primary display' : display ? 'selected display' : 'display'}`; }
     if (event.type === 'screen-ocr.result') { showOcrText(event); $('screen-ocr-status').textContent = `Recognized ${event.chars} characters`; }
     if (event.type === 'screen-ocr.failed') { $('screen-ocr-status').textContent = event.message || 'Screen OCR unavailable'; error(event.message || 'Screen OCR failed'); }

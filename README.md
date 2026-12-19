@@ -156,7 +156,7 @@ Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并�
 
 安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 会自动进入本地模式，不要求用户先填写演示账号；如果自动登录被主动退出，可以点击 `Continue in local mode` 恢复。然后在 `MODEL API / Connect your model profiles` 卡片分别填写对方提供的 Interview、Coding 和 Transcription API endpoint、API key 和模型名，协议保持 `Auto detect` 或按服务商选择，分别点击 `Test connection`，确认成功后再点击 `Save model profiles`。Interview Profile 还提供 `Use Interview profile for all`，可一键复用 endpoint、模型名和协议到其他 Profile，但不会覆盖各自 API key。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；OpenAI 使用 `Authorization: Bearer ...`，Anthropic 使用专用 `x-api-key` 请求头。
 
-如需手动登录，内置本地演示账户为：
+如需手动验证认证流程，仍可使用内置本地演示账户：
 
 ```text
 邮箱：local-dev@example.com
@@ -165,7 +165,7 @@ Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并�
 
 应用启动时会创建 Dashboard 和 Overlay 窗口。Dashboard 中可以：
 
-1. 应用会自动进入本地工作区；也可以点击 `Continue in local mode`，或使用手动登录。
+1. 应用首次打开会自动进入本地工作区；主动退出后可点击 `Continue in local mode` 恢复，也可以使用手动登录。
 2. 填写会话标题、语言和备注。
 3. 点击 `Start` 创建会话。
 4. 观察 transcript partial/final 事件和本地 suggestion；实时 partial 会更新同一行，停止后只保留 final。

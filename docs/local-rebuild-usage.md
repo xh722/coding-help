@@ -67,7 +67,7 @@ npm run local:preflight -- --deep --json
 npm run start
 ```
 
-启动 Electron 后应用会自动进入本地模式；如已主动退出，点击 `Continue in local mode` 即可恢复。需要手动验证认证流程时再使用本地演示账户：
+启动 Electron 后应用会自动进入本地模式；如已主动退出，点击 `Continue in local mode` 即可恢复。需要手动验证认证流程时仍可使用本地演示账户：
 
 ```text
 邮箱：local-dev@example.com

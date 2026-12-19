@@ -14,9 +14,9 @@
 - [x] **流式模型回答**：在不把 partial 写入会话历史的前提下，为面试教练和屏幕 Coding 答案增加增量显示、取消和超时清理；三种模型协议支持 SSE，旧 JSON endpoint 自动回退。
 - [x] **手动面试题教练**：Dashboard 可直接粘贴面试问题，不启动音频也能调用本地规则或模型 API，支持知识库上下文、流式显示、取消、硬失败提示和远程失败后的本地回退提示。
 - [x] **本地知识库检索**：Dashboard 可导入 Markdown/TXT/JSON/可选中文本 PDF 面经和项目资料；本地切片、关键词检索、上下文裁剪、启用开关、删除和持久化已完成。PDF 使用内置跨平台文本抽取器，扫描版 PDF 与向量检索仍待后续独立验收。未选择的文件、原始路径、截图和 API key 不进入模型请求。
-- [x] **v0.7.0 第一阶段 OCR 面试闭环**：支持主屏区域 OCR、坐标边界校验、OCR 文本编辑后重新分析，以及结构化代码答案一键复制；区域截图只在主进程内存中裁剪，不进入历史。
+- [x] **v0.7.0 第一阶段 OCR 面试闭环**：支持所选显示器的区域 OCR、坐标边界校验、OCR 文本编辑后重新分析，以及结构化代码答案一键复制；区域截图只在主进程内存中裁剪，不进入历史。
 - [x] **v0.8.0 桌面隐私壳**：Windows/macOS 调用窗口内容保护，Dashboard 支持共享隐身和关闭到托盘，托盘提供 Boss Key、Dashboard/Overlay 显示控制，Linux 对不可靠的平台能力明确降级；全屏 OCR、Boss Key 和 Overlay 快捷键已注册并可回收。
-- [x] **v0.8.0 拖拽选区 OCR**：透明置顶 picker 只返回主显示器坐标，主进程完成边界校验和内存裁剪；picker 命令限制在 picker renderer，Dashboard 命令限制在 Dashboard renderer。
+- [x] **v0.8.0 拖拽选区 OCR**：透明置顶 picker 只返回当前所选显示器坐标，主进程完成边界校验和内存裁剪；picker 命令限制在 picker renderer，Dashboard 命令限制在 Dashboard renderer。
 - [x] **v0.8.0 多模型并行 Coding 对比**：主模型之外支持最多 3 个备用模型，答案并行请求、结构化比较展示，API key 脱敏且不写入会话历史。
 - [x] **v0.8.0 面试复盘与能力分析**：本地生成单次复盘和多次练习能力趋势，输出问题分类、评分、短板和下一步练习；不返回原始 transcript。
 - [x] **v0.8.0 简历优化与求职管理**：本地规则版简历分析、目标岗位关键词和改写计划，加上持久化求职申请/Offer 看板；原文不保存，不把规则结果包装成模型或招聘保证。
@@ -27,7 +27,7 @@
 - [x] **v0.8.5 按问题历史复盘**：以题目检测或最终转写建立问题边界，Dashboard 展示逐题题型、回答/教练/Coding/来源/错误状态、短板和下一步；题目文本、回答文本、代码、截图、来源原文和模型响应不进入复盘结果；运行时 Coding 事件只持久化脱敏计数与状态元数据。
 - [x] **v0.9.0 功能分离模型 Profile**：面试教练、Coding 答案和远程转写分别配置 endpoint、API key、模型名和协议；旧 flat 配置、旧环境变量和 Coding comparison alternates 自动兼容迁移；公共 IPC/UI 只返回脱敏状态。
 - [x] **v0.9.1 Overlay 交互隐私控制**：Overlay 支持持久化鼠标穿透模式，主进程通过 `setIgnoreMouseEvents` 统一控制；Dashboard 会显示应用状态，快捷键仍可隐藏/恢复窗口。
-- [x] **v0.9.2 安装后即用与多显示器 OCR**：首次打开自动进入本地工作区，保留手动登录入口；Interview Profile 可一键复用到其他 Profile；截图、全屏 OCR、Focused OCR 和拖拽选区支持选择任意已枚举显示器。
+- [x] **v0.9.3 安装后即用与多显示器 OCR 稳定性**：首次打开自动进入本地工作区，保留手动登录入口；Interview Profile 可一键复用到其他 Profile；截图、全屏 OCR、Focused OCR 和拖拽选区支持选择任意已枚举显示器；显示器热插拔自动刷新，区域选择器在目标显示器变化时安全失效，截图按目标显示器尺寸请求缩略图。
 
 ## 后续执行清单（按顺序）
 
@@ -113,7 +113,7 @@
 - [x] 设备变更监听与选择器回退；Linux x64 runtime bundle、SHA-256 manifest 和 bundle smoke。
 - [x] 系统音频只读能力探测；不会申请屏幕/摄像头权限或启动音频流。
 - [x] 系统音频实际采集接入：display-media 音频 handshake、视频轨道即时释放、PCM 送入 ASR、Dashboard-only 权限和错误清理。
-- [x] 主屏屏幕 OCR：快捷键、全屏内存 PNG、Tesseract 有界 provider、结果状态和无历史持久化。
+- [x] 所选显示器屏幕 OCR：快捷键、全屏内存 PNG、Tesseract 有界 provider、结果状态、热插拔刷新和无历史持久化。
 - [x] 本地 ASR 协议参考 fixture：真实 loopback HTTP、WAV 校验和固定响应；不冒充实际语音识别模型。
 - [x] 可选 `faster-whisper` loopback 服务骨架、模型缺失 503、WAV 校验和 CPU/int8 配置；实际模型部署和准确率验收仍未完成。
 - [x] ASR runtime 预检：模型和依赖缺失时返回明确的未验证状态，成功加载本地模型才返回通过；实际语音质量验收仍未完成。
