@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { formatDiagnostics } = require('../tools/windows-smoke-diagnostics.cjs');
-const { buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, resolvePackagedElectron, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
+const { DEFAULT_DASHBOARD_TIMEOUT_MS, DEFAULT_LAUNCH_TIMEOUT_MS, buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, resolvePackagedElectron, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
 
 test('packaged Electron smoke uses the override path so Playwright injects its loader', () => {
   const args = buildSmokeArgs({ appRoot: 'C:/bundle/resources/app', userDataDir: 'C:/profile' });
@@ -34,6 +34,11 @@ test('packaged Electron launch explicitly injects the Playwright loader', () => 
   assert.match(options.args[1], /playwright-core[\\/]lib[\\/]server[\\/]electron[\\/]loader\.js$/);
   assert.deepEqual(options.args.slice(2), ['/bundle/resources/app', '--user-data-dir=/profile', '--disable-gpu']);
   assert.equal(options.env.ELECTRON_OVERRIDE_DIST_PATH, '/bundle');
+});
+
+test('packaged Electron smoke allows a slow first launch on Windows runners', () => {
+  assert.equal(DEFAULT_LAUNCH_TIMEOUT_MS, 90000);
+  assert.equal(DEFAULT_DASHBOARD_TIMEOUT_MS, 30000);
 });
 
 test('Windows smoke diagnostics expose the failing boundary without secrets', () => {

@@ -7,6 +7,9 @@ const path = require('node:path');
 const { _electron } = require('playwright-core');
 const { formatDiagnostics } = require('./windows-smoke-diagnostics.cjs');
 
+const DEFAULT_LAUNCH_TIMEOUT_MS = 90000;
+const DEFAULT_DASHBOARD_TIMEOUT_MS = 30000;
+
 function appendOutput(target, key, chunk) {
   const value = String(chunk || '');
   target[key] = `${target[key]}${value}`.slice(-8000);
@@ -84,8 +87,8 @@ async function runSmoke({
   electronApi = _electron,
   appRoot = process.env.CODING_HELP_SMOKE_APP_ROOT || path.resolve(__dirname, '..'),
   executablePath = process.env.CODING_HELP_SMOKE_ELECTRON || require('electron'),
-  launchTimeoutMs = 30000,
-  dashboardTimeoutMs = 20000,
+  launchTimeoutMs = DEFAULT_LAUNCH_TIMEOUT_MS,
+  dashboardTimeoutMs = DEFAULT_DASHBOARD_TIMEOUT_MS,
 } = {}) {
   const repo = path.resolve(appRoot);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-help-windows-smoke-'));
@@ -147,4 +150,4 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
 
-module.exports = { buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, isDashboard, readPageState, resolvePackagedElectron, runSmoke, setPackagedElectronOverride };
+module.exports = { DEFAULT_DASHBOARD_TIMEOUT_MS, DEFAULT_LAUNCH_TIMEOUT_MS, buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, isDashboard, readPageState, resolvePackagedElectron, runSmoke, setPackagedElectronOverride };
