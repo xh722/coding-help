@@ -7,6 +7,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright-core');
 
+function needsManualSignIn(authBadge) {
+  return !String(authBadge || '').trim().startsWith('Signed in:');
+}
+
 async function main() {
   if (process.platform === 'linux' && !process.env.DISPLAY) {
     console.error('NOT VERIFIED: run with a display, for example xvfb-run -a npm run smoke');
@@ -54,8 +58,11 @@ async function main() {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.locator('#login-form').waitFor({ state: 'visible' });
     assert.deepEqual(await page.evaluate(() => Object.keys(window.localRebuild).sort()), ['invoke', 'onEvent', 'removeEventListener']);
-    await page.locator('#password').fill('local-dev-password');
-    await page.locator('#login-form button[type=submit]').click();
+    if (needsManualSignIn(await page.locator('#auth-badge').textContent())) {
+      await page.locator('#email').fill('local-dev@example.com');
+      await page.locator('#password').fill('local-dev-password');
+      await page.locator('#login-form button[type=submit]').click();
+    }
     await page.waitForFunction(() => document.getElementById('auth-badge').textContent.startsWith('Signed in:'));
     const screenshotPreviewBeforeOcr = await page.locator('#screenshot-preview').isHidden();
     const screenshotSourceBeforeOcr = await page.locator('#screenshot-image').getAttribute('src');
@@ -174,4 +181,6 @@ async function main() {
   }
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
+
+module.exports = { needsManualSignIn };
