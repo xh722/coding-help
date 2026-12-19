@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { formatDiagnostics } = require('../tools/windows-smoke-diagnostics.cjs');
-const { DEFAULT_DASHBOARD_TIMEOUT_MS, DEFAULT_LAUNCH_TIMEOUT_MS, buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, resolvePackagedElectron, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
+const { DEFAULT_DASHBOARD_TIMEOUT_MS, DEFAULT_LAUNCH_TIMEOUT_MS, buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, needsManualSignIn, resolvePackagedElectron, setPackagedElectronOverride } = require('../tools/electron-windows-smoke.cjs');
 
 test('packaged Electron smoke uses the override path so Playwright injects its loader', () => {
   const args = buildSmokeArgs({ appRoot: 'C:/bundle/resources/app', userDataDir: 'C:/profile' });
@@ -39,6 +39,11 @@ test('packaged Electron launch explicitly injects the Playwright loader', () => 
 test('packaged Electron smoke allows a slow first launch on Windows runners', () => {
   assert.equal(DEFAULT_LAUNCH_TIMEOUT_MS, 90000);
   assert.equal(DEFAULT_DASHBOARD_TIMEOUT_MS, 30000);
+});
+
+test('packaged Electron smoke accepts automatic local-mode login', () => {
+  assert.equal(needsManualSignIn('Signed out'), true);
+  assert.equal(needsManualSignIn('Signed in: local-dev@example.com'), false);
 });
 
 test('Windows smoke diagnostics expose the failing boundary without secrets', () => {

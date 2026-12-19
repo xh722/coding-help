@@ -20,6 +20,10 @@ function isDashboard(window) {
   try { return new URL(url).pathname.toLowerCase().endsWith('/index.html'); } catch { return url.toLowerCase().endsWith('/index.html'); }
 }
 
+function needsManualSignIn(authBadge) {
+  return !String(authBadge || '').trim().startsWith('Signed in:');
+}
+
 function buildSmokeArgs({ appRoot, userDataDir } = {}) {
   if (!appRoot || !userDataDir) throw new TypeError('appRoot and userDataDir are required');
   return [appRoot, `--user-data-dir=${userDataDir}`, '--disable-gpu'];
@@ -116,8 +120,11 @@ async function runSmoke({
     state.phase = 'wait for login form';
     await page.locator('#login-form').waitFor({ state: 'visible' });
     state.phase = 'sign in';
-    await page.locator('#password').fill('local-dev-password');
-    await page.locator('#login-form button[type=submit]').click();
+    if (needsManualSignIn(await page.locator('#auth-badge').textContent())) {
+      await page.locator('#email').fill('local-dev@example.com');
+      await page.locator('#password').fill('local-dev-password');
+      await page.locator('#login-form button[type=submit]').click();
+    }
     await page.waitForFunction(() => document.getElementById('auth-badge').textContent.startsWith('Signed in:'), null, { timeout: 10000 });
     state.phase = 'verify model settings';
     assert.equal(await page.locator('#model-endpoint').isVisible(), true);
@@ -150,4 +157,4 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
 
-module.exports = { DEFAULT_DASHBOARD_TIMEOUT_MS, DEFAULT_LAUNCH_TIMEOUT_MS, buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, isDashboard, readPageState, resolvePackagedElectron, runSmoke, setPackagedElectronOverride };
+module.exports = { DEFAULT_DASHBOARD_TIMEOUT_MS, DEFAULT_LAUNCH_TIMEOUT_MS, buildSmokeArgs, buildSmokeEnv, buildSmokeLaunchOptions, isDashboard, needsManualSignIn, readPageState, resolvePackagedElectron, runSmoke, setPackagedElectronOverride };
