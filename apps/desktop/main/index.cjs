@@ -473,7 +473,7 @@ function createAppDependencies(options = {}) {
     try {
       shellSettings = normalizeDesktopShellSettings({ ...shellSettings, sharedStealth: enabled });
       shellSettingsStore?.write?.(shellSettings);
-      for (const kind of ['dashboard', 'overlay']) applySharedStealth(kind, windows[kind]);
+      for (const [kind, windowKey] of [['dashboard', 'dashboard'], ['overlay', 'overlay'], ['region-picker', 'regionPicker']]) applySharedStealth(kind, windows[windowKey]);
       publishShellStatus();
       return { ok: true, ...getShellStatus() };
     } catch { return { ok: false, error: { code: 'PRIVACY_SETTINGS_FAILED', message: 'Shared stealth settings could not be saved.' } }; }

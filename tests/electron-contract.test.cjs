@@ -1026,6 +1026,8 @@ test('desktop shell protects the temporary OCR region picker from sharing', asyn
     assert.equal((await deps.router.dispatch('capture.pick-ocr-region', {}, { source: 'renderer', windowId: 1 })).started, true);
     assert.equal(deps.windows.regionPicker.contentProtection, true);
     assert.equal(deps.getShellStatus().sharedStealthApplied, true);
+    assert.equal(deps.setSharedStealth(false).ok, true);
+    assert.equal(deps.windows.regionPicker.contentProtection, false);
   } finally {
     deps.shutdown();
   }
