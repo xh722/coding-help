@@ -530,37 +530,61 @@ function createAppDependencies(options = {}) {
     publishShellStatus();
     return { ok: true, visible: shellState.overlayVisible };
   }
-  function getPrimaryDisplayBounds() {
+  function listDisplays() {
     const primary = screen?.getPrimaryDisplay?.();
-    const candidate = primary?.bounds || capture.getDisplays?.()?.[0]?.bounds;
-    if (!candidate || ![candidate.x, candidate.y, candidate.width, candidate.height].every(Number.isFinite) || candidate.width <= 0 || candidate.height <= 0) return null;
-    return { x: Math.round(candidate.x), y: Math.round(candidate.y), width: Math.round(candidate.width), height: Math.round(candidate.height) };
+    const nativeDisplays = typeof screen?.getAllDisplays === 'function' ? screen.getAllDisplays() : [];
+    const fallbackDisplays = nativeDisplays.length ? nativeDisplays : (capture.getDisplays?.() || []);
+    const displays = [...fallbackDisplays];
+    if (primary && !displays.some((display) => String(display.id) === String(primary.id))) displays.unshift(primary);
+    const primaryId = primary?.id === undefined || primary?.id === null ? 'primary' : String(primary.id);
+    return displays.map((display) => {
+      const bounds = display?.bounds || {};
+      const x = Number.isFinite(bounds.x) ? bounds.x : 0;
+      const y = Number.isFinite(bounds.y) ? bounds.y : 0;
+      const id = display?.id === undefined || display?.id === null ? (display === primary ? 'primary' : null) : String(display.id);
+      if (!id || ![bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return null;
+      return { id, bounds: { x: Math.round(x), y: Math.round(y), width: Math.round(bounds.width), height: Math.round(bounds.height) }, primary: id === primaryId };
+    }).filter(Boolean);
+  }
+  function getDisplayInfo(displayId = null) {
+    const displays = listDisplays();
+    if (displayId !== null && displayId !== undefined && displayId !== '') return displays.find((display) => display.id === String(displayId)) || null;
+    return displays.find((display) => display.primary) || displays[0] || null;
   }
   function closeRegionPicker() {
     const picker = windows.regionPicker;
+    regionPickerDisplayId = null;
     if (!picker) return;
     try { picker.close?.(); } catch { try { picker.destroy?.(); } catch {} }
     if (windows.regionPicker === picker) windows.regionPicker = null;
   }
-  function pickOcrRegion() {
-    const bounds = getPrimaryDisplayBounds();
-    if (!bounds) return { ok: false, error: { code: 'DISPLAY_NOT_FOUND', message: 'The primary display is unavailable.' } };
+  let regionPickerDisplayId = null;
+  function pickOcrRegion(displayId = null) {
+    const display = getDisplayInfo(displayId);
+    const bounds = display?.bounds;
+    if (!display || !bounds) return { ok: false, error: { code: 'DISPLAY_NOT_FOUND', message: 'The selected display is unavailable.' } };
     const existing = windows.regionPicker;
     if (existing && !existing.isDestroyed?.()) {
-      existing.show?.(); existing.focus?.();
-      return { ok: true, alreadyOpen: true };
+      if (regionPickerDisplayId !== display.id) closeRegionPicker();
+      else {
+        existing.show?.(); existing.focus?.();
+        return { ok: true, alreadyOpen: true };
+      }
     }
     const picker = createWindow('region-picker', bounds);
     if (!picker) return { ok: false, error: { code: 'REGION_PICKER_UNAVAILABLE', message: 'The screen selection window is unavailable.' } };
+    regionPickerDisplayId = display.id;
     picker.show?.(); picker.focus?.();
     return { ok: true, started: true, bounds };
   }
   function selectOcrRegion(region) {
-    const bounds = getPrimaryDisplayBounds();
+    const displayId = region?.displayId || regionPickerDisplayId;
+    const display = getDisplayInfo(displayId);
+    const bounds = display?.bounds;
     closeRegionPicker();
-    if (!bounds || region.x + region.width > bounds.width || region.y + region.height > bounds.height) return { ok: false, error: { code: 'INVALID_REGION', message: 'The OCR region must fit inside the primary display.' } };
+    if (!display || !bounds || region.x + region.width > bounds.width || region.y + region.height > bounds.height) return { ok: false, error: { code: 'INVALID_REGION', message: 'The OCR region must fit inside the selected display.' } };
     const normalized = { x: Math.floor(region.x), y: Math.floor(region.y), width: Math.floor(region.width), height: Math.floor(region.height) };
-    return ocrDisplayRegion(normalized);
+    return ocrDisplayRegion(normalized, display.id);
   }
   function sendMicrophoneControl(event) {
     const win = windows.dashboard;
@@ -779,7 +803,16 @@ function createAppDependencies(options = {}) {
     } finally { stoppingSession = false; }
   }
   const capture = options.capture || createCaptureProvider({
-    getDisplays: () => (typeof screen?.getAllDisplays === 'function' ? screen.getAllDisplays().map((display) => ({ id: String(display.id), bounds: { ...display.bounds } })) : []),
+    getDisplays: () => {
+      const primary = screen?.getPrimaryDisplay?.();
+      const displays = typeof screen?.getAllDisplays === 'function' ? screen.getAllDisplays() : primary ? [primary] : [];
+      if (primary && !displays.some((display) => String(display.id) === String(primary.id))) displays.unshift(primary);
+      const primaryId = primary?.id === undefined || primary?.id === null ? 'primary' : String(primary.id);
+      return displays.map((display) => {
+        const id = display?.id === undefined || display?.id === null ? (display === primary ? 'primary' : null) : String(display.id);
+        return id ? { id, bounds: { ...display.bounds }, primary: id === primaryId } : null;
+      }).filter(Boolean);
+    },
     screenshot: async (displayId) => {
       if (!desktopCapturer?.getSources) return { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: 'Screen capture is unavailable' } };
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1080 } });
@@ -795,9 +828,9 @@ function createAppDependencies(options = {}) {
     OCR_TIMEOUT: 'Screen OCR timed out. Try again with a simpler screen.',
     OCR_INVALID_RESULT: 'Screen OCR returned invalid data.',
     CAPTURE_UNAVAILABLE: 'Screen capture is unavailable.',
-    DISPLAY_NOT_FOUND: 'The primary display is unavailable.',
+    DISPLAY_NOT_FOUND: 'The selected display is unavailable.',
   };
-  async function ocrPrimaryDisplay() {
+  async function ocrPrimaryDisplay(displayId = null) {
     if (screenOcrInFlight) return { ok: false, error: { code: 'OCR_BUSY', message: 'Screen OCR is already running.' } };
     if (!desktopCapturer?.getSources || typeof screenOcr?.recognize !== 'function') {
       const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
@@ -805,20 +838,21 @@ function createAppDependencies(options = {}) {
       return result;
     }
     screenOcrInFlight = true;
-    broadcast({ type: 'screen-ocr.started', display: 'primary', timestamp: clock() });
+    const selectedDisplay = getDisplayInfo(displayId);
+    broadcast({ type: 'screen-ocr.started', display: selectedDisplay?.id || 'primary', timestamp: clock() });
     try {
-      const primary = screen?.getPrimaryDisplay?.() || capture.getDisplays()?.[0];
-      const displayId = primary?.id === undefined || primary?.id === null ? null : String(primary.id);
-      if (displayId === null) {
+      const target = getDisplayInfo(displayId);
+      const targetId = target?.id || null;
+      if (!target || targetId === null) {
         const result = { ok: false, error: { code: 'DISPLAY_NOT_FOUND', message: screenOcrMessages.DISPLAY_NOT_FOUND } };
         broadcast({ type: 'screen-ocr.failed', ...result.error, timestamp: clock() });
         return result;
       }
-      const bounds = primary?.bounds || {};
+      const bounds = target.bounds || {};
       const width = Number.isFinite(bounds.width) && bounds.width > 0 ? Math.round(bounds.width) : 1920;
       const height = Number.isFinite(bounds.height) && bounds.height > 0 ? Math.round(bounds.height) : 1080;
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
-      const source = sources.find((item) => String(item.display_id || item.id) === String(displayId));
+      const source = sources.find((item) => String(item.display_id || item.id) === String(targetId));
       const png = source?.thumbnail?.toPNG?.();
       if (!png || png.length === 0) {
         const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
@@ -844,7 +878,7 @@ function createAppDependencies(options = {}) {
       screenOcrInFlight = false;
     }
   }
-  async function ocrDisplayRegion(region) {
+  async function ocrDisplayRegion(region, displayId = null) {
     if (screenOcrInFlight) return { ok: false, error: { code: 'OCR_BUSY', message: 'Screen OCR is already running.' } };
     if (!desktopCapturer?.getSources || typeof screenOcr?.recognize !== 'function') {
       const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
@@ -852,20 +886,21 @@ function createAppDependencies(options = {}) {
       return result;
     }
     screenOcrInFlight = true;
-    broadcast({ type: 'screen-ocr.started', display: 'primary', region: { ...region }, timestamp: clock() });
+    const selectedDisplay = getDisplayInfo(displayId);
+    broadcast({ type: 'screen-ocr.started', display: selectedDisplay?.id || 'primary', region: { ...region }, timestamp: clock() });
     try {
-      const primary = screen?.getPrimaryDisplay?.() || capture.getDisplays()?.[0];
-      const displayId = primary?.id === undefined || primary?.id === null ? null : String(primary.id);
-      const bounds = primary?.bounds || {};
+      const target = getDisplayInfo(displayId);
+      const targetId = target?.id || null;
+      const bounds = target?.bounds || {};
       const displayWidth = Number.isFinite(bounds.width) && bounds.width > 0 ? Math.round(bounds.width) : 1920;
       const displayHeight = Number.isFinite(bounds.height) && bounds.height > 0 ? Math.round(bounds.height) : 1080;
-      if (displayId === null || region.x + region.width > displayWidth || region.y + region.height > displayHeight) {
-        const result = { ok: false, error: { code: 'INVALID_REGION', message: 'The OCR region must fit inside the primary display.' } };
+      if (targetId === null || region.x + region.width > displayWidth || region.y + region.height > displayHeight) {
+        const result = { ok: false, error: { code: 'INVALID_REGION', message: 'The OCR region must fit inside the selected display.' } };
         broadcast({ type: 'screen-ocr.failed', ...result.error, timestamp: clock() });
         return result;
       }
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: displayWidth, height: displayHeight } });
-      const source = sources.find((item) => String(item.display_id || item.id) === String(displayId));
+      const source = sources.find((item) => String(item.display_id || item.id) === String(targetId));
       const thumbnail = source?.thumbnail;
       const size = thumbnail?.getSize?.() || { width: displayWidth, height: displayHeight };
       const scaleX = size.width / displayWidth;
@@ -1025,6 +1060,7 @@ function createAppDependencies(options = {}) {
   }
   const handlers = {
     'auth.login': ({ email, password }) => auth.login(email, password),
+    'auth.continue-local': () => auth.login('local-dev@example.com', 'local-dev-password'),
     'auth.logout': () => serialize(async () => { await stopSession(); await auth.logout(); return { ok: true }; }),
     'auth.get-session': () => auth.getSession(),
     'settings.get-model': () => publicModelSettings(effectiveModelSettings()),
@@ -1182,7 +1218,7 @@ function createAppDependencies(options = {}) {
       if (!token || typeof sessionApi.delete !== 'function') return { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Sign in required' } };
       try { await sessionApi.delete(token, id); return { ok: true }; } catch { return { ok: false, error: { code: 'SESSION_DELETE_FAILED', message: 'Unable to delete session' } }; }
     },
-    'capture.get-displays': () => capture.getDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': () => ocrPrimaryDisplay(), 'capture.ocr-region': (region) => ocrDisplayRegion(region), 'capture.pick-ocr-region': () => pickOcrRegion(), 'capture.region-selected': (region) => selectOcrRegion(region), 'capture.region-cancel': () => { closeRegionPicker(); return { ok: true, cancelled: true }; },
+    'capture.get-displays': () => capture.getDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': ({ displayId }) => ocrPrimaryDisplay(displayId), 'capture.ocr-region': ({ displayId, ...region }) => ocrDisplayRegion(region, displayId), 'capture.pick-ocr-region': ({ displayId }) => pickOcrRegion(displayId), 'capture.region-selected': (region) => selectOcrRegion(region), 'capture.region-cancel': () => { closeRegionPicker(); return { ok: true, cancelled: true }; },
     'overlay.set-visible': ({ visible }) => setOverlayVisible(visible),
     'overlay.set-click-through': ({ enabled }) => setOverlayClickThrough(enabled),
     'overlay.set-bounds': (bounds) => { const overlay = windows.overlay; if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } }; if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return { ok: false, error: { code: 'INVALID_BOUNDS', message: 'Invalid overlay bounds' } }; overlay.setBounds(bounds); return { ok: true, bounds: { ...bounds } }; },

@@ -68,6 +68,21 @@ test('privacy status exposes a bounded local data cleanup command', async (t) =>
   assert.deepEqual(JSON.parse(fs.readFileSync(shellSettingsPath, 'utf8')).settings, { sharedStealth: false, minimizeToTray: true, overlayClickThrough: false });
 });
 
+test('main can continue directly into the local workspace without exposing credentials', async (t) => {
+  const calls = [];
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    auth: {
+      login: async (email, password) => { calls.push({ email, password }); return { user: { id: 'local-dev' }, accessToken: 'token', refreshToken: 'refresh', expiresAt: 1 }; },
+      getSession: () => null,
+      logout: async () => {},
+    },
+  });
+  t.after(() => deps.shutdown());
+  const result = await deps.router.dispatch('auth.continue-local', {}, { source: 'renderer', windowId: 1 });
+  assert.deepEqual(result, { user: { id: 'local-dev' }, accessToken: 'token', refreshToken: 'refresh', expiresAt: 1 });
+  assert.deepEqual(calls, [{ email: 'local-dev@example.com', password: 'local-dev-password' }]);
+});
+
 test('preload event callbacks receive payload without sender metadata and can be removed', () => {
   const fake = fakeBridge();
   const api = preload.installBridge(fake);
@@ -747,6 +762,41 @@ test('main OCR clears in-flight state after failure so the next request can run'
   assert.deepEqual(await deps.ocrPrimaryDisplay(), { ok: true, text: 'retry', language: 'eng', chars: 5 });
   assert.equal(calls, 2);
   assert.deepEqual(events.map((event) => event.type), ['screen-ocr.started', 'screen-ocr.failed', 'screen-ocr.started', 'screen-ocr.result']);
+});
+
+test('main OCR can target a non-primary display without exposing captured pixels', async (t) => {
+  const events = [];
+  let captureOptions;
+  let cropRequest;
+  const displays = [
+    { id: 'display-1', bounds: { x: 0, y: 0, width: 1280, height: 720 } },
+    { id: 'display-2', bounds: { x: -1920, y: 0, width: 1920, height: 1080 } },
+  ];
+  const thumbnail = {
+    getSize: () => ({ width: 1920, height: 1080 }),
+    toPNG: () => Buffer.from('secondary-png'),
+    crop: (rectangle) => { cropRequest = rectangle; return { toPNG: () => Buffer.from('secondary-crop') }; },
+  };
+  const deps = require('../apps/desktop/main/index.cjs').createAppDependencies({
+    screen: { getPrimaryDisplay: () => displays[0], getAllDisplays: () => displays },
+    desktopCapturer: {
+      getSources: async (options) => { captureOptions = options; return [{ display_id: 'display-2', thumbnail }]; },
+    },
+    screenOcr: { recognize: async ({ png }) => ({ ok: true, text: png.toString(), language: 'eng', chars: png.length }) },
+    clock: () => 100,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const full = await deps.router.dispatch('capture.ocr-screen', { displayId: 'display-2' }, { source: 'renderer', windowId: 1 });
+  assert.equal(full.text, 'secondary-png');
+  assert.deepEqual(captureOptions, { types: ['screen'], thumbnailSize: { width: 1920, height: 1080 } });
+  assert.equal(events[0].display, 'display-2');
+  assert.equal(events.some((event) => event.dataUrl || event.png), false);
+
+  const region = await deps.router.dispatch('capture.ocr-region', { displayId: 'display-2', x: 100, y: 200, width: 800, height: 400 }, { source: 'renderer', windowId: 1 });
+  assert.equal(region.text, 'secondary-crop');
+  assert.deepEqual(cropRequest, { x: 100, y: 200, width: 800, height: 400 });
 });
 
 test('main OCR crops a bounded region before recognition and reuses the coding pipeline', async (t) => {

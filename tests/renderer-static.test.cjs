@@ -188,3 +188,24 @@ test('dashboard exposes an overlay click-through privacy control', () => {
   assert.match(app, /overlay\.set-click-through/);
   assert.match(app, /overlayClickThrough/);
 });
+
+test('dashboard offers automatic local workspace continuation and profile reuse', () => {
+  const html = read('index.html');
+  const app = read('app.js');
+  assert.match(html, /id="continue-local"/);
+  assert.match(html, /Continue in local mode/i);
+  assert.match(html, /id="model-copy-profile"/);
+  assert.match(html, /Use Interview profile for all/i);
+  assert.match(app, /auth\.continue-local/);
+  assert.match(app, /model-copy-profile/);
+});
+
+test('dashboard exposes a selectable display for screenshot and OCR flows', () => {
+  const html = read('index.html');
+  const app = read('app.js');
+  assert.match(html, /id="screen-display"/);
+  assert.match(html, /id="screen-display-refresh"/);
+  assert.match(app, /capture\.get-displays/);
+  assert.match(app, /displayId/);
+  assert.match(app, /capture\.pick-ocr-region/);
+});

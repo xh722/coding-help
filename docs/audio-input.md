@@ -190,7 +190,7 @@ npm run audio:preflight -- --json
 
 主进程只接受 Dashboard 主 frame 发来的 `audio.system-ready`、`audio.system-chunk` 和 `audio.system-failed`，每包最多 16384 字节，按采集标识和 sequence 严格校验。`display-capture` 权限只在系统音频 provider 处于 `requesting` 或 `active` 时允许；Overlay、摄像头、其他页面和无待处理采集均拒绝。Linux 需要 PipeWire 和桌面选择器；Windows/macOS 的系统音频权限和真实回放输入需要在对应设备验收。
 
-按 `CommandOrControl+Shift+O` 或点击 **Recognize screen** 会捕获主显示器的完整 PNG，并在内存中调用本地 `tesseract`：
+在 Dashboard 的 `Screen` 下拉框选定显示器后，按 `CommandOrControl+Shift+O` 或点击 **Recognize & solve** 会捕获该显示器的完整 PNG，并在内存中调用本地 `tesseract`：
 
 ```text
 tesseract stdin stdout --psm 6 -l chi_sim+eng

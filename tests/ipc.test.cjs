@@ -6,7 +6,7 @@ const { COMMANDS, SCHEMAS, validateCommand, createIpcRouter } = require('../pack
 
 test('allowlist contains every renderer command', () => {
   assert.deepEqual(COMMANDS, [
-    'auth.login', 'auth.logout', 'auth.get-session',
+    'auth.login', 'auth.continue-local', 'auth.logout', 'auth.get-session',
     'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
     'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.review', 'session.delete', 'session.export', 'session.import', 'capability.get-dashboard', 'resume.optimize',
     'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
@@ -31,6 +31,19 @@ test('unknown commands are rejected', async () => {
     assert.deepEqual(error.error, { code: 'UNKNOWN_COMMAND', message: 'Unknown command' });
     return true;
   });
+});
+
+test('local continuation command accepts an empty payload', () => {
+  assert.equal(validateCommand('auth.continue-local', {}).ok, true);
+  assert.equal(validateCommand('auth.continue-local', { email: 'unexpected' }).ok, false);
+});
+
+test('screen capture commands accept an optional display id', () => {
+  assert.equal(validateCommand('capture.ocr-screen', {}).ok, true);
+  assert.equal(validateCommand('capture.ocr-screen', { displayId: 'display-2' }).ok, true);
+  assert.equal(validateCommand('capture.ocr-region', { x: 0, y: 0, width: 100, height: 100, displayId: 'display-2' }).ok, true);
+  assert.equal(validateCommand('capture.pick-ocr-region', { displayId: 'display-2' }).ok, true);
+  assert.equal(validateCommand('capture.ocr-screen', { displayId: 2 }).ok, false);
 });
 
 test('session.start rejects missing metadata title and unknown fields', () => {

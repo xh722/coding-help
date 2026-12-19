@@ -22,7 +22,7 @@
 | Overlay 悬浮面板 | 已完成 | Local Mode 隐私指示器、转写、建议、录制/暂停/停止状态 |
 | 桌面隐私与快捷控制 | 已完成，Windows/macOS 需真实平台验收 | 共享隐身、Boss Key、托盘、关闭到托盘、Overlay 鼠标穿透、全屏 OCR/Overlay 快捷键；Linux 明确提示窗口级共享隐身限制 |
 | 隐私状态中心 | 已完成 | 展示共享隐身是否真正应用、本地数据计数和模型数据流；支持二次确认后一键清理会话、知识库、求职、模型/API key 和登录凭据，保留隐身/托盘偏好 |
-| 本地登录 | 已完成 | 仅接受演示账户，支持刷新、退出和过期 token |
+| 本地登录 | 已完成 | 首次启动自动进入本地模式，仍支持手动演示账户、刷新、退出和过期 token |
 | 本地 API | 已完成 | loopback 绑定、登录、刷新、用户、会话历史、事件、结构化错误；会话/事件可持久化恢复 |
 | 模型接入向导 | 已完成 | Dashboard 支持自动识别或显式选择 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages；连接测试、脱敏错误、本地保存和流式回答均可用，测试不会写入配置 |
 | 本地知识库 | 已完成 | 可导入 Markdown/TXT/JSON/可选中文本 PDF 简历、面经和项目资料；本地切片检索、上下文开关、删除和持久化均可用，只向模型发送命中的有界片段；Coding 答案和面试建议显示脱敏来源文件名与匹配分 |
@@ -30,10 +30,10 @@
 | 转写 provider | 已完成（演示 + loopback + 远程模型 API） | 默认只显示 PCM 统计；配置 `CODING_HELP_TRANSCRIPTION_URL` 后使用本地 loopback ASR；OpenAI Chat 模型可推导 `/audio/transcriptions` 并按 5 秒窗口、500ms 重叠串行发送 multipart WAV；Anthropic Messages 和 OpenAI Responses 本轮不宣称远程音频能力；partial 只做临时 UI 更新，final 才写入历史 |
 | 平台中立音频 provider | 已完成 | 可在 Dashboard 选择本地 PCM WAV，完整帧分块、暂停/恢复、输入统计和错误清理 |
 | 本地建议 provider | 已完成 | 根据最后一条转写生成本地建议，不访问网络 |
-| 屏幕枚举 | 已完成 | 通过 Electron `screen` 枚举显示器，`desktopCapturer` 获取屏幕图像 |
+| 屏幕枚举 | 已完成 | 通过 Electron `screen` 枚举显示器，Dashboard 可选择目标屏幕，`desktopCapturer` 获取屏幕图像 |
 | 截图 IPC | 已完成 | 获取 PNG data URL 并在 Dashboard 中显示最新截图预览 |
-| 屏幕 OCR 与 Coding 闭环 | 已完成，本机 Tesseract 已验证 | `CommandOrControl+Shift+O` 或 Dashboard 按钮识别主屏；`Focused OCR` 支持按坐标裁剪区域，识别结果可编辑后重新分析，结构化代码答案可一键复制；截图只在内存中处理，不显示、不写历史；真实屏幕内容准确率仍需单独验收 |
-| 拖拽选区 OCR | 已完成 | 在主显示器上拖拽选择题目区域，释放后只在主进程内存裁剪并识别；支持 Escape 取消、边界校验和 picker renderer 权限隔离 |
+| 屏幕 OCR 与 Coding 闭环 | 已完成，本机 Tesseract 已验证 | `CommandOrControl+Shift+O` 或 Dashboard 按钮识别选定屏幕；`Focused OCR` 支持按坐标裁剪区域，识别结果可编辑后重新分析，结构化代码答案可一键复制；截图只在内存中处理，不显示、不写历史；真实屏幕内容准确率仍需单独验收 |
+| 拖拽选区 OCR | 已完成 | 可在任意已枚举屏幕上拖拽选择题目区域，释放后只在主进程内存裁剪并识别；支持 Escape 取消、边界校验和 picker renderer 权限隔离 |
 | 多模型并行 Coding 对比 | 已完成 | 主模型之外可配置最多 3 个备用模型，识别后并行请求并在 Dashboard 展示答案对比；API key 仅本地保存，不进入对比事件或会话备份 |
 | 面试复盘 | 已完成，本地规则版 | 基于已保存会话生成总体评分和按问题复盘卡片，展示题型、最终回答信号、教练/Coding/来源/错误计数、薄弱点和下一步；历史只保留脱敏元数据，不把 transcript、代码、截图或模型原文返回到复盘结果 |
 | 能力分析 Dashboard | 已完成，本地规则版 | 聚合多次练习的清晰度、结构、技术深度、稳定性、题型覆盖和短板趋势；Dashboard 展示最近练习的分数条、日期和题量；只返回脱敏统计，不返回原始回答 |
@@ -154,9 +154,9 @@ sudo apt install ./dist/interviewcoder-local-rebuild_<version>_amd64.deb
 
 Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并提供 `/usr/bin/interviewcoder-local-rebuild` 和桌面入口。包检查器会解包并重新验证内部 manifest；当前包没有代码签名、自动更新或卸载后数据迁移逻辑。
 
-安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 后，在 `MODEL API / Connect your model profiles` 卡片分别填写对方提供的 Interview、Coding 和 Transcription API endpoint、API key 和模型名，协议保持 `Auto detect` 或按服务商选择，分别点击 `Test connection`，确认成功后再点击 `Save model profiles`。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；OpenAI 使用 `Authorization: Bearer ...`，Anthropic 使用专用 `x-api-key` 请求头。
+安装后不需要安装 Node.js，也不需要运行命令或设置环境变量；Debian 安装器会通过包依赖自动准备屏幕 OCR 所需的 Tesseract、英文和简体中文语言包。首次打开 Dashboard 会自动进入本地模式，不要求用户先填写演示账号；如果自动登录被主动退出，可以点击 `Continue in local mode` 恢复。然后在 `MODEL API / Connect your model profiles` 卡片分别填写对方提供的 Interview、Coding 和 Transcription API endpoint、API key 和模型名，协议保持 `Auto detect` 或按服务商选择，分别点击 `Test connection`，确认成功后再点击 `Save model profiles`。Interview Profile 还提供 `Use Interview profile for all`，可一键复用 endpoint、模型名和协议到其他 Profile，但不会覆盖各自 API key。配置保存在当前操作系统用户的 Electron `userData` 目录，API key 不会回填到页面、不进入会话备份，也不放进模型请求体；OpenAI 使用 `Authorization: Bearer ...`，Anthropic 使用专用 `x-api-key` 请求头。
 
-启动后使用本地演示账户：
+如需手动登录，内置本地演示账户为：
 
 ```text
 邮箱：local-dev@example.com
@@ -165,14 +165,14 @@ Debian 包把完整 bundle 安装到 `/opt/interviewcoder-local-rebuild`，并�
 
 应用启动时会创建 Dashboard 和 Overlay 窗口。Dashboard 中可以：
 
-1. 登录本地账户。
+1. 应用会自动进入本地工作区；也可以点击 `Continue in local mode`，或使用手动登录。
 2. 填写会话标题、语言和备注。
 3. 点击 `Start` 创建会话。
 4. 观察 transcript partial/final 事件和本地 suggestion；实时 partial 会更新同一行，停止后只保留 final。
 5. 点击 `Pause`、`Resume` 和 `Stop` 验证状态转换。
 6. 打开 Overlay，观察 Local Mode 指示器和会话状态。
 7. 使用 `Take screenshot` 测试显示器枚举和截图 IPC；该路径会显示在 Dashboard 的 Latest screenshot 区域。
-8. 使用 `Recognize screen` 或按 `CommandOrControl+Shift+O` 识别主屏全屏内容；如果题目只占一部分屏幕，在 `Focused OCR` 填写主显示器坐标 `X/Y/Width/Height` 后点击 `Recognize region`。截图只在内存中传给本地 OCR，界面显示识别文字，不显示截图，也不会进入会话历史。
+8. 在 `Screen` 下拉框选择题目所在显示器，使用 `Recognize & solve` 或按 `CommandOrControl+Shift+O` 识别该屏幕；如果题目只占一部分屏幕，在 `Focused OCR` 填写该显示器坐标 `X/Y/Width/Height` 后点击 `Recognize region`，或点击 `Drag to select` 直接拖拽选区。截图只在内存中传给本地 OCR，界面显示识别文字，不显示截图，也不会进入会话历史。
 9. 在 `Recognized text` 中修正 OCR 结果，点击 `Analyze edited text` 重新请求 Coding 模型；答案出现后点击 `Copy code` 复制代码。
 10. 选择 `Use system audio` 后点击 `Start`，系统会请求显示/系统音频权限；应用立即停止视频轨道，只采集回放音频并送入当前转写 provider。Linux 需要 PipeWire/桌面选择器，Windows/macOS 需要对应系统权限。
 11. 在 Saved sessions 中点击 `Export backup` 导出全部本地会话；点击 `Import backup` 可从 JSON 恢复，冲突 ID 会整批拒绝；单个会话仍可用 `Export JSON` 导出。
@@ -191,7 +191,7 @@ npm start
 
 配置后，音频仍只在本机采集和转写；面试教练只把 transcript、题型、回答框架和语言等文本上下文发送到指定 API。Dashboard 底部隐私提示会从 `local mode` 切换为 `transcript sent to configured model API`。请求体和响应格式见 [面试教练 API](docs/interview-assistant.md)。
 
-屏幕 Coding 助手支持一次主动触发的 `Recognize & solve`，也支持 `Focused OCR` 区域识别和编辑后 `Analyze edited text`：本机 OCR 识别主显示器文字后，可把 OCR 文本发送到 Coding 模型 API，返回题意、解法、代码、复杂度、边界条件和追问。推荐安装后直接在 Dashboard 的 `MODEL API` 卡片配置；环境变量仍保留给 CI、headless 或高级用户。配置方式、请求/响应契约和隐私边界见 [屏幕 Coding 题助手](docs/coding-assistant.md)：
+屏幕 Coding 助手支持一次主动触发的 `Recognize & solve`，也支持 `Focused OCR` 区域识别和编辑后 `Analyze edited text`：选择目标显示器后，本机 OCR 识别该屏幕文字，可把 OCR 文本发送到 Coding 模型 API，返回题意、解法、代码、复杂度、边界条件和追问。推荐安装后直接在 Dashboard 的 `MODEL API` 卡片配置；环境变量仍保留给 CI、headless 或高级用户。配置方式、请求/响应契约和隐私边界见 [屏幕 Coding 题助手](docs/coding-assistant.md)：
 
 ```bash
 export CODING_HELP_CODING_URL=https://your-model.example/v1/coding-assistant
@@ -268,7 +268,7 @@ npm test
 - loopback ASR 参考 fixture 的真实 HTTP/WAV 验证；fixture 固定返回文本，不宣称语音识别。
 - 可选 `faster-whisper` loopback 服务骨架；模型和依赖由用户自行安装，缺失时返回 503，不伪造识别结果。`asr:preflight` 默认只读本地模型，传 `--allow-model-download` 才会尝试下载命名模型。`asr:benchmark` 可对最多 32 份带逐字参考的授权 WAV 运行 beam/VAD 矩阵，只输出 CER/WER、延迟和资源指标，不输出原始文本；`asr:stability` 可用合成静音重复检查 loopback 健康、请求延迟和退出清理。
 - `asr:doctor` 本地运行时诊断和 WAV 基准：输出依赖版本、模型加载/推理耗时、重复推理的平均/最小/P95、格式、语言、文本长度、CPU 用户/系统耗时和峰值 RSS 内存；提供参考文本时还会计算脱敏的 CER/WER，不写出原始转写内容；`asr:smoke` 可启动本地 faster-whisper 服务并验证 `/healthz`、`/transcribe` 和退出清理；`asr:stability` 可用合成静音重复验证首尾健康检查、HTTP 状态计数、延迟和退出清理；`audio:preflight` 只读检查 ALSA/PulseAudio 和显示环境，不打开录音流。已用一份带逐字参考文本的授权中文 WAV 完成真实模型和 loopback 验证，但样本 CER/WER 偏高，不能宣称识别质量通过。
-- 屏幕 OCR 和系统音频的 provider、IPC、权限门控、全屏主屏选择、视频轨道释放、PCM 队列和静态错误码有独立自动化测试；`npm run ocr:preflight -- --json` 只读检查 Tesseract 与 `chi_sim`/`eng` 语言包，`npm run ocr:verify -- --json` 使用固定合成 PNG 运行真实 Tesseract 并只输出脱敏指标，不读取屏幕或联网；本机实际屏幕捕获仍需要 Tesseract、桌面服务、PipeWire 和对应系统权限。
+- 屏幕 OCR 和系统音频的 provider、IPC、权限门控、任意已枚举显示器选择、视频轨道释放、PCM 队列和静态错误码有独立自动化测试；`npm run ocr:preflight -- --json` 只读检查 Tesseract 与 `chi_sim`/`eng` 语言包，`npm run ocr:verify -- --json` 使用固定合成 PNG 运行真实 Tesseract 并只输出脱敏指标，不读取屏幕或联网；本机实际屏幕捕获仍需要 Tesseract、桌面服务、PipeWire 和对应系统权限。
 - 离线更新回归探针；`npm run update:verify -- --json` 在隔离临时目录生成一次性 GPG key，使用真实 `gpg`/`tar` 验证两版 manifest、签名、归档哈希、安装和 `current/previous` 回滚，不输出指纹、路径或私钥，也不访问网络。
 - 本地能力诊断；`npm run local:preflight -- --json` 一次汇总 OCR、音频、ASR 和更新工具预检。增加 `--deep` 会在同一份脱敏报告中真实运行 OCR 合成图与离线更新回归，并把结果放在 `checks.*.deep` 和 `regressions` 下；默认只生成诊断结果，增加 `--strict` 才会在存在未验证能力或深度回归失败时返回退出码 2。
 - loopback ASR 地址校验、PCM WAV 封装、5 秒实时窗口、500ms 音频重叠、中英文文本去重、串行请求、慢模型背压、累计文本上限、超时、停止取消和错误脱敏。
@@ -364,7 +364,7 @@ docs/
 - WAV 文件路径只来自系统选择器；仅受信任桌面窗口的主 frame 可调用 IPC。
 - 麦克风仅允许 Dashboard 主 frame 在采集请求期间访问；摄像头、混合音视频、Overlay 和其他页面请求均拒绝。每次采集使用独立标识和有界 PCM 消息，不保存原始声音或设备 ID。
 - 系统音频仅允许 Dashboard 主 frame 在待采集状态下申请 `display-capture`；`getDisplayMedia` 的视频轨道立即停止，只有有界单声道 PCM 进入 ASR，不保存桌面图像、原始音频或采集标识。
-- 屏幕 OCR 只使用主显示器的内存 PNG，固定无 shell 调用本地 Tesseract，结果通过临时事件返回；PNG 不显示、不写入截图预览或历史，OCR 文本也不持久化。
+- 屏幕 OCR 只使用用户选定显示器的内存 PNG，固定无 shell 调用本地 Tesseract，结果通过临时事件返回；PNG 不显示、不写入截图预览或历史，OCR 文本也不持久化。
 - 本地 API 只监听 `127.0.0.1`、`localhost` 或 `::1`。
 - 认证失败、token 过期和 API 不可用会分别处理；HTTP 401 不会被误判成离线。
 - Dashboard 和 Overlay 使用本地 CSP，事件内容通过 `textContent` 写入页面。

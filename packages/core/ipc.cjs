@@ -1,7 +1,7 @@
 'use strict';
 
 const COMMANDS = Object.freeze([
-  'auth.login', 'auth.logout', 'auth.get-session',
+  'auth.login', 'auth.continue-local', 'auth.logout', 'auth.get-session',
   'settings.get-model', 'settings.test-model', 'settings.save-model', 'settings.clear-model',
   'session.start', 'session.pause', 'session.resume', 'session.stop', 'session.get-current', 'session.list', 'session.review', 'session.delete', 'session.export', 'session.import',
   'capability.get-dashboard', 'resume.optimize',
@@ -18,6 +18,7 @@ const COMMANDS = Object.freeze([
 
 const schemas = {
   'auth.login': { required: ['email', 'password'], fields: { email: 'string', password: 'string' } },
+  'auth.continue-local': { required: [], fields: {} },
   'auth.logout': { required: [], fields: {} },
   'auth.get-session': { required: [], fields: {} },
   'settings.get-model': { required: [], fields: {} },
@@ -65,9 +66,9 @@ const schemas = {
   'audio.get-system-capabilities': { required: [], fields: {} },
   'capture.get-displays': { required: [], fields: {} },
   'capture.take-screenshot': { required: [], fields: { displayId: 'string' } },
-  'capture.ocr-screen': { required: [], fields: {} },
-  'capture.ocr-region': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
-  'capture.pick-ocr-region': { required: [], fields: {} },
+  'capture.ocr-screen': { required: [], fields: { displayId: 'string' } },
+  'capture.ocr-region': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number', displayId: 'string' } },
+  'capture.pick-ocr-region': { required: [], fields: { displayId: 'string' } },
   'capture.region-selected': { required: ['x', 'y', 'width', 'height'], fields: { x: 'number', y: 'number', width: 'number', height: 'number' } },
   'capture.region-cancel': { required: [], fields: {} },
   'coding.analyze-text': { required: ['text'], fields: { text: 'string', language: 'string' } },

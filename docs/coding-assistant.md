@@ -41,8 +41,8 @@ OpenAI API key 放在 `Authorization: Bearer ...`，Anthropic API key 放在 `x-
 
 ## 触发和数据流
 
-1. 在 Dashboard 点击 `Recognize & solve`，或使用 `Control+Shift+O` / `Command+Shift+O`；也可以在 `Focused OCR` 中填写主屏坐标，避免把无关内容送入 OCR。
-2. 主进程只捕获主显示器缩略图，区域模式在内存中裁剪，并通过本机 Tesseract 做 OCR。
+1. 在 Dashboard 的 `Screen` 下拉框选择题目所在显示器，然后点击 `Recognize & solve`，或使用 `Control+Shift+O` / `Command+Shift+O`；也可以在 `Focused OCR` 中填写所选屏幕坐标，避免把无关内容送入 OCR。
+2. 主进程只捕获所选显示器缩略图，区域模式在内存中裁剪，并通过本机 Tesseract 做 OCR。
 3. 识别结果会填入可编辑文本框；修正 OCR 后点击 `Analyze edited text`，文本仍经过长度限制和空白归一化，再发送到 Coding assistant endpoint。
 4. 支持的三种模型协议会以 SSE 增量返回，旧 JSON endpoint 自动回退一次性请求；Dashboard 展示题意总结、解题步骤、代码、复杂度、边界条件和追问，代码可以一键复制。
 

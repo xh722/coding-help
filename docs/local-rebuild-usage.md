@@ -39,7 +39,9 @@ npm run build:windows-installer
 npm run check:windows-installer
 ```
 
-安装目录只放程序文件；模型 endpoint、API key 和会话数据仍保存在当前 Windows 用户的 Electron `userData` 目录，卸载程序不会把这些用户数据上传到网络。首次启动后，在 `MODEL API / Connect your model profiles` 卡片分别填写 Interview coach、Coding answer、Transcription/OCR 三个 Profile 的 endpoint、API key 和模型名，协议默认使用 `Auto detect`；每个 Profile 都可单独点击 `Test connection`，全部填好后点击 `Save model profiles`。连接测试不写入设置文件；API key 留空时，应用只会在主进程内复用对应 Profile 已保存的 key，不会回填到页面。当前文本回答支持 OpenAI Chat、OpenAI Responses 和 Anthropic Messages；远程音频转写仍只支持 OpenAI-compatible Chat 路径。旧版单模型配置会自动映射到三个 Profile，Coding comparison alternates 只归属于 Coding Profile。
+安装目录只放程序文件；模型 endpoint、API key 和会话数据仍保存在当前 Windows 用户的 Electron `userData` 目录，卸载程序不会把这些用户数据上传到网络。首次启动会自动进入本地模式，不需要先填账号；如主动退出，可点击 `Continue in local mode` 恢复。然后在 `MODEL API / Connect your model profiles` 卡片分别填写 Interview coach、Coding answer、Transcription/OCR 三个 Profile 的 endpoint、API key 和模型名，协议默认使用 `Auto detect`；每个 Profile 都可单独点击 `Test connection`，Interview Profile 还可用 `Use Interview profile for all` 复用 endpoint、模型名和协议，全部填好后点击 `Save model profiles`。连接测试不写入设置文件；API key 留空时，应用只会在主进程内复用对应 Profile 已保存的 key，不会回填到页面。当前文本回答支持 OpenAI Chat、OpenAI Responses 和 Anthropic Messages；远程音频转写仍只支持 OpenAI-compatible Chat 路径。旧版单模型配置会自动映射到三个 Profile，Coding comparison alternates 只归属于 Coding Profile。
+
+屏幕采集支持多显示器。Dashboard 的 `Screen` 下拉框会列出已枚举的屏幕，截图、全屏 OCR、Focused OCR 和拖拽选区都会使用当前选择；屏幕坐标以所选屏幕左上角为原点。重新插拔显示器后点击 `Refresh screens`，不要继续使用已消失的屏幕 ID。
 
 准备本地 `faster-whisper` runtime 时，先使用只读检查：
 
@@ -65,7 +67,7 @@ npm run local:preflight -- --deep --json
 npm run start
 ```
 
-启动 Electron 后使用本地演示账户登录：
+启动 Electron 后应用会自动进入本地模式；如已主动退出，点击 `Continue in local mode` 即可恢复。需要手动验证认证流程时再使用本地演示账户：
 
 ```text
 邮箱：local-dev@example.com
@@ -88,4 +90,4 @@ local API 只监听 `127.0.0.1`，默认使用随机端口。转写和建议由�
 
 Dashboard 的 `Use microphone` 提供设备选择，在点击 Start 后才申请访问麦克风；Pause 释放设备，Resume 重新采集。`Use system audio` 在点击 Start 后申请 display-capture，立即停止视频轨道，只留下系统回放音频。`Choose WAV file` 支持本地整数 PCM WAV；默认 `Use demo PCM` 是合成静音。四种输入都支持暂停、恢复、停止和重复会话。默认转写只显示演示文本与输入统计；设置 `CODING_HELP_TRANSCRIPTION_URL` 后使用用户自建的 loopback ASR 服务，没有该环境变量时也可以在 Dashboard 保存模型 API 以启用远程转写。Dashboard 的 `Local capabilities` 卡片可以刷新 OCR、音频、ASR 和离线更新诊断；实时 partial 只更新一行且不写入历史，final 才保存。详细格式、权限、远程音频隐私和错误处理及真实 Electron smoke 命令见 [音频输入指南](audio-input.md)。标准麦克风链路已通过合成设备验证，物理硬件与 Windows/macOS 系统音频权限尚未验收。
 
-点击 `Recognize screen` 或按 `CommandOrControl+Shift+O` 可识别主屏全屏内容。若题目只占屏幕一部分，可在 `Focused OCR` 填写 `X/Y/Width/Height` 后点击 `Recognize region`；坐标以主显示器左上角为原点，区域必须完全位于主屏内。PNG 仅在内存中交给本地 Tesseract，Dashboard 只显示文字，不显示截图、不写入历史。识别文字会自动进入可编辑框，修正后点击 `Analyze edited text`。Linux/Ubuntu 需要 `tesseract-ocr`、`tesseract-ocr-chi-sim` 和 `tesseract-ocr-eng`；未安装时会显示静态不可用状态。代码答案可使用 `Copy code` 复制。完整边界见 [音频输入指南](audio-input.md) 和 [屏幕 OCR 与系统音频验证报告](../reports/screen-ocr-system-audio-verification-2026-11-15.md)。
+在 `Screen` 下拉框选择题目所在显示器后，点击 `Recognize & solve` 或按 `CommandOrControl+Shift+O` 可识别该屏幕全屏内容。若题目只占屏幕一部分，可在 `Focused OCR` 填写所选屏幕的 `X/Y/Width/Height` 后点击 `Recognize region`，也可以点击 `Drag to select` 直接拖拽；坐标以所选显示器左上角为原点，区域必须完全位于该屏幕内。PNG 仅在内存中交给本地 Tesseract，Dashboard 只显示文字，不显示截图、不写入历史。识别文字会自动进入可编辑框，修正后点击 `Analyze edited text`。Linux/Ubuntu 需要 `tesseract-ocr`、`tesseract-ocr-chi-sim` 和 `tesseract-ocr-eng`；未安装时会显示静态不可用状态。代码答案可使用 `Copy code` 复制。完整边界见 [音频输入指南](audio-input.md) 和 [屏幕 OCR 与系统音频验证报告](../reports/screen-ocr-system-audio-verification-2026-11-15.md)。

@@ -36,12 +36,14 @@ test('model onboarding exposes independent interview, coding, and transcription 
   assert.match(app, /testModelProfile\('transcription'/);
 });
 
-test('first-run setup explains the demo account and readiness checklist', () => {
+test('first-run setup explains local continuation and readiness checklist', () => {
   assert.match(html, /local-dev@example\.com/);
-  assert.match(html, /local-dev-password/);
+  assert.match(html, /Continue in local mode/);
+  assert.doesNotMatch(html, /local-dev-password/);
   assert.match(html, /id="setup-guide"/);
   assert.match(html, /id="setup-guide-list"/);
   assert.match(app, /renderSetupGuide/);
+  assert.match(app, /auth\.continue-local/);
   assert.match(app, /setup-guide-list/);
   assert.match(styles, /setup-guide/);
 });

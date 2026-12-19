@@ -27,6 +27,7 @@
 - [x] **v0.8.5 按问题历史复盘**：以题目检测或最终转写建立问题边界，Dashboard 展示逐题题型、回答/教练/Coding/来源/错误状态、短板和下一步；题目文本、回答文本、代码、截图、来源原文和模型响应不进入复盘结果；运行时 Coding 事件只持久化脱敏计数与状态元数据。
 - [x] **v0.9.0 功能分离模型 Profile**：面试教练、Coding 答案和远程转写分别配置 endpoint、API key、模型名和协议；旧 flat 配置、旧环境变量和 Coding comparison alternates 自动兼容迁移；公共 IPC/UI 只返回脱敏状态。
 - [x] **v0.9.1 Overlay 交互隐私控制**：Overlay 支持持久化鼠标穿透模式，主进程通过 `setIgnoreMouseEvents` 统一控制；Dashboard 会显示应用状态，快捷键仍可隐藏/恢复窗口。
+- [x] **v0.9.2 安装后即用与多显示器 OCR**：首次打开自动进入本地工作区，保留手动登录入口；Interview Profile 可一键复用到其他 Profile；截图、全屏 OCR、Focused OCR 和拖拽选区支持选择任意已枚举显示器。
 
 ## 后续执行清单（按顺序）
 
@@ -34,7 +35,7 @@
 - [x] **2. 桌面打包与可复现发布检查**：加入 Electron runtime bundle、SHA-256 资源清单、启动检查和 Linux CI 构建产物验证；不发布原版安装器或 native 文件。
 - [x] **3. 系统音频能力探测**：探测当前平台是否提供回放采集，明确潜在路径、拒绝原因和 UI 状态；没有平台实现时保持安全的不可用结果。实际采集仍待平台验收。
 - [x] **3a. 系统音频采集接入**：Dashboard 选择系统音频后由 `getDisplayMedia` 建立音频流，立即停止视频轨道，复用 PCM Worklet/ASR，接入暂停、恢复、停止、错误和 `display-capture` 权限门控；真实平台回放样本仍待验收。
-- [x] **3b. 主屏屏幕 OCR**：快捷键 `CommandOrControl+Shift+O` 和 Dashboard 按钮捕获主屏全屏 PNG，在内存中调用固定 Tesseract argv；Tesseract 与中英文语言包已通过本机合成图验证，真实屏幕捕获和 Electron smoke 仍待有显示服务的环境验收。
+- [x] **3b. 屏幕 OCR**：快捷键 `CommandOrControl+Shift+O` 和 Dashboard 按钮捕获选定显示器的全屏 PNG，在内存中调用固定 Tesseract argv；Tesseract 与中英文语言包已通过本机合成图验证，真实屏幕捕获和 Electron smoke 仍待有显示服务的环境验收。
 - [x] **3c. 本地 ASR 稳定性验收工具**：`asr:stability` 使用合成静音重复检查 loopback 健康、请求延迟、状态计数、最终健康状态和退出清理；它不替代真实语音质量、物理设备或平台权限验收。
 - [x] **3d. OCR 合成图回归与结果生命周期**：`ocr:verify` 使用固定合成 PNG 运行真实 Tesseract，只输出字符数/耗时/匹配状态；主进程拒绝并发 OCR，失败后允许下一次重试。
 - [ ] **4. 具体本地 ASR 模型服务**：在用户授权并部署 Whisper/Vosk 等模型服务后，接入已完成的 loopback 协议并验证语言、延迟和错误恢复；`faster-whisper tiny/base` 已完成真实模型、loopback 和桌面 supervisor 验证，`start:asr` 已可一条命令配置桌面端，但识别质量仍需更多带逐字参考的样本验收。
