@@ -380,6 +380,7 @@ function createAppDependencies(options = {}) {
   const systemAudio = options.systemAudio || createSystemAudioCapabilityProvider({ platform: process.platform, desktopCapturer });
   const screenOcr = options.screenOcr || createScreenOcrProvider(bundledScreenOcrOptions(options));
   const screen = options.screen || electron?.screen;
+  const deferDisplayListeners = options.deferDisplayListeners === true;
   const windows = { dashboard: null, overlay: null, regionPicker: null };
   const displayListeners = [];
   const dashboardUrl = pathToFileURL(path.join(__dirname, '../renderer/index.html')).href;
@@ -646,7 +647,7 @@ function createAppDependencies(options = {}) {
       try { screen.removeListener?.(eventName, listener); } catch {}
     }
   }
-  registerDisplayListeners();
+  if (!deferDisplayListeners) registerDisplayListeners();
   function publishSuggestion(result, sourceEvent, knowledgeSources = []) {
     if (!result?.text) return;
     if (result.fallback) {
@@ -1332,7 +1333,7 @@ function createAppDependencies(options = {}) {
     shutdownPromise ||= serialize(async () => { unregisterDesktopShortcuts(electron?.globalShortcut); unregisterDisplayListeners(); closeRegionPicker(); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await codingQueue; await persistenceQueue; await stopApi(); });
     return shutdownPromise;
   };
-  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, career, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, shellSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerScreenOcrShortcut, unregisterScreenOcrShortcut, registerDesktopShortcuts, unregisterDesktopShortcuts, getShellStatus, setSharedStealth, setMinimizeToTray, setOverlayClickThrough, setTrayAvailable, setAppQuitting, toggleBossKey, showDashboard, setOverlayVisible, ocrPrimaryDisplay, emit };
+  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, career, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, shellSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerDisplayListeners, registerScreenOcrShortcut, unregisterScreenOcrShortcut, registerDesktopShortcuts, unregisterDesktopShortcuts, getShellStatus, setSharedStealth, setMinimizeToTray, setOverlayClickThrough, setTrayAvailable, setAppQuitting, toggleBossKey, showDashboard, setOverlayVisible, ocrPrimaryDisplay, emit };
 }
 
 function createDesktopTray(electron, deps, requestQuit) {
@@ -1366,13 +1367,14 @@ function createDesktopTray(electron, deps, requestQuit) {
 function runElectronApp(electron) {
   const { app, ipcMain, screen, desktopCapturer } = electron;
   const userData = app.getPath('userData');
-  const deps = createAppDependencies({ electron, screen, desktopCapturer, platform: process.platform, localApi: electron.__localApi, storePath: path.join(userData, 'local-rebuild-auth.json'), sessionStorePath: path.join(userData, 'local-rebuild-sessions.json'), settingsPath: path.join(userData, 'local-rebuild-model-settings.json'), knowledgePath: path.join(userData, 'local-rebuild-knowledge.json'), careerPath: path.join(userData, 'local-rebuild-career.json'), shellSettingsPath: path.join(userData, 'local-rebuild-desktop-shell.json') });
+  const deps = createAppDependencies({ electron, screen, desktopCapturer, deferDisplayListeners: true, platform: process.platform, localApi: electron.__localApi, storePath: path.join(userData, 'local-rebuild-auth.json'), sessionStorePath: path.join(userData, 'local-rebuild-sessions.json'), settingsPath: path.join(userData, 'local-rebuild-model-settings.json'), knowledgePath: path.join(userData, 'local-rebuild-knowledge.json'), careerPath: path.join(userData, 'local-rebuild-career.json'), shellSettingsPath: path.join(userData, 'local-rebuild-desktop-shell.json') });
   deps.registerIpc(ipcMain);
   let quitting = false;
   let trayState = null;
   const requestQuit = () => app.quit();
   app.whenReady().then(async () => {
     deps.registerMediaPermissions();
+    deps.registerDisplayListeners();
     trayState = createDesktopTray(electron, deps, requestQuit);
     deps.setTrayAvailable(Boolean(trayState));
     deps.registerDesktopShortcuts(electron.globalShortcut);

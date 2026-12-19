@@ -854,6 +854,41 @@ test('display topology changes are broadcast and listeners are removed on shutdo
   assert.equal(listeners.size, 0);
 });
 
+test('Electron startup defers screen listeners until app ready', async () => {
+  const listeners = new Map();
+  let resolveReady;
+  const screen = {
+    getPrimaryDisplay: () => ({ id: 'primary', bounds: { x: 0, y: 0, width: 1920, height: 1080 } }),
+    getAllDisplays: () => [{ id: 'primary', bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    on: (eventName, listener) => listeners.set(eventName, listener),
+    removeListener: (eventName, listener) => { if (listeners.get(eventName) === listener) listeners.delete(eventName); },
+  };
+  const electron = {
+    app: {
+      whenReady: () => new Promise((resolve) => { resolveReady = resolve; }),
+      on: () => {},
+      getPath: () => '/tmp',
+      getVersion: () => '0.1.0',
+      quit: () => {},
+    },
+    ipcMain: { handle: () => {} },
+    screen,
+    desktopCapturer: {},
+    BrowserWindow: class {
+      constructor() { this.webContents = { on: () => {}, setWindowOpenHandler: () => {} }; }
+      loadFile() { return Promise.resolve(); }
+      on() {}
+    },
+  };
+  const localApi = { start: async () => {}, stop: async () => {}, address: () => ({ host: '127.0.0.1', port: 0 }) };
+  const deps = require('../apps/desktop/main/index.cjs').runElectronApp({ ...electron, __localApi: localApi });
+  assert.equal(listeners.size, 0);
+  resolveReady();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(listeners.size, 3);
+  await deps.shutdown();
+});
+
 test('screenshots use the selected display dimensions instead of a fixed thumbnail size', async (t) => {
   let captureOptions;
   const display = { id: 'ultrawide', bounds: { x: -3440, y: 0, width: 3440, height: 1440 } };
