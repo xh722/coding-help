@@ -14,6 +14,7 @@ const COMMANDS = Object.freeze([
   'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
   'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
   'overlay.set-visible', 'overlay.set-bounds', 'overlay.set-click-through', 'capabilities.get', 'app.get-version',
+  'update.check', 'update.open-download',
 ]);
 
 const schemas = {
@@ -73,6 +74,8 @@ const schemas = {
   'capture.region-cancel': { required: [], fields: {} },
   'coding.analyze-text': { required: ['text'], fields: { text: 'string', language: 'string' } },
   'coding.cancel': { required: [], fields: {} },
+  'update.check': { required: [], fields: {} },
+  'update.open-download': { required: ['url'], fields: { url: 'string' } },
   'privacy.get-status': { required: [], fields: {} },
   'privacy.set-shared-stealth': { required: ['enabled'], fields: { enabled: 'boolean' } },
   'privacy.set-minimize-to-tray': { required: ['enabled'], fields: { enabled: 'boolean' } },

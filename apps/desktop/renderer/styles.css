@@ -71,6 +71,10 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; background: #78a6ff;
 .model-connection-status.success { color: #9be1b8; }
 .model-connection-status.failure { color: #ffb8c0; }
 .login-help { margin-top: 10px; line-height: 1.5; }
+.update-card { border-color: #354b70; }
+.update-details { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #111722; }
+.update-details strong { color: #b9d0ff; }
+.update-details p { max-height: 120px; margin: 6px 0 0; overflow: auto; white-space: pre-wrap; }
 .setup-guide { margin-top: 16px; padding: 13px 14px; border: 1px solid #293246; border-radius: 8px; background: #111722; }
 .setup-guide-heading { display: flex; justify-content: space-between; gap: 12px; }
 .setup-guide-heading p { margin: 4px 0 0; }

@@ -66,4 +66,6 @@ sudo -E node tools/apply-update.cjs --rollback /opt/interviewcoder-local-rebuild
 
 ## 当前边界
 
+桌面端另有一个面向最终用户的 `RELEASES` 卡片：它只在用户点击时检查本项目 GitHub Release，并打开经过白名单校验的官方安装器链接。它不是本页的签名更新器，不会下载、解包、替换或静默重启应用。
+
 这条链已经覆盖离线签名、完整性、原子切换和回滚测试，但没有接入原版更新服务器，也没有把网络下载、自动更新计划任务或生产私钥放入仓库。真实 GPG key、生产签名和跨平台安装器仍需在发布环境配置。

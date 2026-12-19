@@ -11,6 +11,12 @@
   <main class="shell">
     <header class="topbar"><div><p class="eyebrow">LOCAL REBUILD</p><h1>Interview workspace</h1></div><span id="version" class="muted">v—</span></header>
     <section id="error" class="error" role="alert" hidden></section>
+    <section class="card update-card" aria-labelledby="update-heading">
+      <div class="card-heading"><div><p class="eyebrow">RELEASES</p><h2 id="update-heading">Keep the desktop app current</h2></div><span id="update-badge" class="badge">Not checked</span></div>
+      <p id="update-status" class="muted" role="status" aria-live="polite">Check the official GitHub Release when you want to update. Nothing is installed automatically.</p>
+      <div id="update-details" class="update-details" hidden><strong id="update-release-name"></strong><p id="update-release-notes" class="muted"></p></div>
+      <div class="actions"><button id="update-check" type="button" class="secondary">Check for updates</button><button id="update-download" type="button" disabled>Download update</button></div>
+    </section>
     <section class="card shell-controls" aria-labelledby="shell-controls-heading">
       <div class="card-heading"><div><p class="eyebrow">DESKTOP PRIVACY</p><h2 id="shell-controls-heading">Shared stealth and quick controls</h2></div><span id="privacy-status" class="badge">Checking…</span></div>
       <div class="shell-control-grid">

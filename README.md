@@ -50,6 +50,7 @@
 | Windows x64 portable ZIP | 已完成发布链路，签名待做 | GitHub Windows runner 生成真实 Windows Electron runtime 和内置 Tesseract OCR，解压后通过 `run.cmd` 启动；不包含原版安装器或 native agent |
 | Windows x64 安装器 | 已接入发布链路，签名待做 | GitHub Windows runner 使用 Inno Setup 生成带开始菜单/桌面快捷方式和卸载入口的安装包，并在安装后运行 Electron smoke；当前安装包未签名，可能触发 SmartScreen 提示 |
 | 离线签名更新与回滚 | 已完成本地链路，本机 GPG/TAR 已验证，生产密钥待配 | 本地 GPG detached signature、归档哈希、tar 路径检查、原子 `current/previous` 指针和失败清理；`npm run update:verify -- --json` 使用临时密钥验证签名、安装和回滚；不连接原版更新服务器 |
+| 官方 Release 更新检查 | 已完成，手动触发 | Dashboard 的 `RELEASES` 卡片只访问本项目 GitHub Release API，按当前平台匹配安装包并打开官方 HTTPS 下载链接；不后台轮询、不静默安装、不执行任意 URL |
 | 本地会话备份导入/导出 | 已完成 | Dashboard 导出和导入版本化 JSON；递归清理认证凭据，冲突整批拒绝，不上传网络 |
 | SBOM 与发布清单 | 已完成本地生成，生产签名待配 | `npm run sbom` 生成 CycloneDX 1.5；Linux/Windows 发布 job 会验证平台资产、安装器清单和完整 `SHA256SUMS` 覆盖；代码签名仍需发布密钥 |
 | Windows 动态行为对照 | 待做 | 需要授权的 Windows 虚拟机和隔离网络环境 |
@@ -58,7 +59,7 @@
 
 ## 下载安装
 
-每次推送与 `package.json` 精确匹配的 `v*` tag 后，GitHub Actions 会自动构建并发布对应版本。发布 job 会先校验平台资产集合，再在 Release job 合并校验安装器、bundle manifest、SBOM 和三个可下载二进制，最后生成覆盖全部 8 个发布文件的 `SHA256SUMS`。普通使用者不需要安装 Node.js、npm 或 Python，只需要下载对应平台的文件：
+每次推送与 `package.json` 精确匹配的 `v*` tag 后，GitHub Actions 会自动构建并发布对应版本。发布 job 会先校验平台资产集合，再在 Release job 合并校验安装器、bundle manifest、SBOM 和三个可下载二进制，最后生成覆盖全部 9 个发布资产的 `SHA256SUMS`。普通使用者不需要安装 Node.js、npm 或 Python，只需要下载对应平台的文件：
 
 | 平台 | 下载 | 使用方式 |
 |---|---|---|
@@ -78,6 +79,8 @@
 如果要开启并行答案对比，展开 `Optional: compare up to 3 models in parallel`，添加备用 endpoint、模型名和协议；备用 API key 留空时会沿用已保存的同序号 key。`DESKTOP PRIVACY` 卡片可开关共享隐身、关闭到托盘和 Overlay 鼠标穿透；Windows/macOS 会调用窗口内容保护，Linux 会明确显示平台限制，此时可使用 Boss Key 和托盘隐藏窗口。开启鼠标穿透后 Overlay 继续置顶显示，但不会拦截面试页面的点击；可用 `Ctrl/Cmd+Shift+T` 临时隐藏或恢复 Overlay。
 
 紧邻桌面隐私卡片的 `PRIVACY CENTER` 会显示当前共享隐身是否已经应用到所有桌面窗口、本地保存的会话/知识库/求职数据数量，以及是否配置了远程模型。配置远程模型并不意味着所有数据持续上传，只有使用模型能力时才会发送该功能所需的输入。`Clear local data` 会二次确认并删除会话历史、知识库、求职看板、模型设置/API key、登录凭据和内存 token；共享隐身与关闭到托盘偏好会保留，清理后页面会自动刷新。
+
+Dashboard 顶部的 `RELEASES` 卡片可以手动检查官方 GitHub Release。检查只在点击按钮后发生，不上传模型 API key、会话、截图或音频；发现新版本时，Windows 打开官方安装器下载，Linux 打开官方 Debian 包下载。下载和安装仍由用户确认，应用不会后台下载、静默替换或执行任意链接。
 
 每个 Profile 都可以单独点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入但不会保存配置。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。全部配置完成后点击 `Save model profiles`，即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 Transcription Profile 的 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
 

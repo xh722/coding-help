@@ -17,7 +17,7 @@ test('allowlist contains every renderer command', () => {
     'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'privacy.clear-local-data', 'window.toggle-boss-key', 'window.show-dashboard',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
     'audio.microphone-ready', 'audio.microphone-chunk', 'audio.microphone-failed', 'audio.system-ready', 'audio.system-chunk', 'audio.system-failed', 'audio.get-system-capabilities',
-    'overlay.set-visible', 'overlay.set-bounds', 'overlay.set-click-through', 'capabilities.get', 'app.get-version',
+    'overlay.set-visible', 'overlay.set-bounds', 'overlay.set-click-through', 'capabilities.get', 'app.get-version', 'update.check', 'update.open-download',
   ]);
   assert.equal(Object.isFrozen(SCHEMAS), true);
   assert.equal(Object.isFrozen(SCHEMAS['session.start']), true);

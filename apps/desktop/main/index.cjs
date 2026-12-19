@@ -37,6 +37,7 @@ const { buildInterviewReview } = require('../../../packages/core/review.cjs');
 const { createCareerStore } = require('../../../packages/core/career.cjs');
 const { buildCapabilityDashboard } = require('../../../packages/core/capability.cjs');
 const { optimizeResume } = require('../../../packages/core/resume.cjs');
+const { createUpdateChecker, isTrustedUpdateUrl } = require('../../../packages/core/update-check.cjs');
 
 const DEFAULT_VERSION = '0.1.0';
 function bundledScreenOcrOptions(options = {}) {
@@ -376,6 +377,15 @@ function createAppDependencies(options = {}) {
   }));
   const electron = options.electron || null;
   const platform = options.platform || process.platform;
+  const arch = options.arch || process.arch;
+  const version = options.version || electron?.app?.getVersion?.() || DEFAULT_VERSION;
+  const updateChecker = options.updateChecker || createUpdateChecker({
+    currentVersion: version,
+    platform,
+    arch,
+    endpoint: options.updateEndpoint || process.env.CODING_HELP_UPDATE_URL,
+    fetchImpl: options.updateFetch || globalThis.fetch,
+  });
   const desktopCapturer = options.desktopCapturer || electron?.desktopCapturer;
   const systemAudio = options.systemAudio || createSystemAudioCapabilityProvider({ platform: process.platform, desktopCapturer });
   const screenOcr = options.screenOcr || createScreenOcrProvider(bundledScreenOcrOptions(options));
@@ -1164,6 +1174,14 @@ function createAppDependencies(options = {}) {
       codingAbortController.abort();
       return { ok: true, cancelled: true };
     },
+    'update.check': async () => {
+      try { return await updateChecker.check(); } catch (error) { return { ok: false, error: { code: error?.code || 'UPDATE_CHECK_FAILED', message: error?.message || 'Update check failed.' } }; }
+    },
+    'update.open-download': async ({ url }) => {
+      if (!isTrustedUpdateUrl(url)) return { ok: false, error: { code: 'UPDATE_INVALID_URL', message: 'Download URL is not trusted.' } };
+      if (typeof electron?.shell?.openExternal !== 'function') return { ok: false, error: { code: 'UPDATE_BROWSER_UNAVAILABLE', message: 'A system browser is unavailable.' } };
+      try { await electron.shell.openExternal(url); return { ok: true }; } catch { return { ok: false, error: { code: 'UPDATE_BROWSER_FAILED', message: 'The download link could not be opened.' } }; }
+    },
     'privacy.get-status': () => getPrivacyStatus(),
     'privacy.set-shared-stealth': ({ enabled }) => setSharedStealth(enabled),
     'privacy.set-minimize-to-tray': ({ enabled }) => setMinimizeToTray(enabled),
@@ -1276,7 +1294,7 @@ function createAppDependencies(options = {}) {
     'overlay.set-visible': ({ visible }) => setOverlayVisible(visible),
     'overlay.set-click-through': ({ enabled }) => setOverlayClickThrough(enabled),
     'overlay.set-bounds': (bounds) => { const overlay = windows.overlay; if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } }; if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return { ok: false, error: { code: 'INVALID_BOUNDS', message: 'Invalid overlay bounds' } }; overlay.setBounds(bounds); return { ok: true, bounds: { ...bounds } }; },
-    'app.get-version': () => electron?.app?.getVersion?.() || options.version || DEFAULT_VERSION,
+    'app.get-version': () => version,
   };
   const router = createIpcRouter(handlers);
   function releaseDashboardCapture() {
@@ -1323,7 +1341,7 @@ function createAppDependencies(options = {}) {
       if (!trusted || event.senderFrame !== event.sender.mainFrame) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
       const pickerOnlyCommand = command === 'capture.region-selected' || command === 'capture.region-cancel';
       if (pickerOnlyCommand && (event.sender !== windows.regionPicker?.webContents || event.sender.getURL() !== regionPickerUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
-    const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command.startsWith('career.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'capture.ocr-region' || command === 'capture.pick-ocr-region' || command === 'coding.analyze-text' || command === 'coding.cancel' || command === 'session.review' || command === 'capability.get-dashboard' || command === 'resume.optimize' || command.startsWith('privacy.') || command.startsWith('window.') || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
+    const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command.startsWith('career.') || command.startsWith('update.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'capture.ocr-region' || command === 'capture.pick-ocr-region' || command === 'coding.analyze-text' || command === 'coding.cancel' || command === 'session.review' || command === 'capability.get-dashboard' || command === 'resume.optimize' || command.startsWith('privacy.') || command.startsWith('window.') || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
       if (dashboardOnlyCommand && (event.sender !== windows.dashboard?.webContents || event.sender.getURL() !== dashboardUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
       return router.dispatch(command, payload, { source: 'renderer', windowId: event.sender.id });
     });
