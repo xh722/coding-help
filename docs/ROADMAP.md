@@ -28,6 +28,7 @@
 - [x] **v0.9.0 功能分离模型 Profile**：面试教练、Coding 答案和远程转写分别配置 endpoint、API key、模型名和协议；旧 flat 配置、旧环境变量和 Coding comparison alternates 自动兼容迁移；公共 IPC/UI 只返回脱敏状态。
 - [x] **v0.9.1 Overlay 交互隐私控制**：Overlay 支持持久化鼠标穿透模式，主进程通过 `setIgnoreMouseEvents` 统一控制；Dashboard 会显示应用状态，快捷键仍可隐藏/恢复窗口。
 - [x] **v0.9.4 安装后即用、多显示器 OCR 与共享隐身稳定性**：首次打开自动进入本地工作区，保留手动登录入口；Interview Profile 可一键复用到其他 Profile；截图、全屏 OCR、Focused OCR 和拖拽选区支持选择任意已枚举显示器；显示器热插拔自动刷新，区域选择器在目标显示器变化时安全失效，截图按目标显示器尺寸请求缩略图；共享隐身开关会同步已打开的临时选区窗口。
+- [x] **v0.9.5 发布链路完整性门禁**：tag 必须与 `package.json` 版本精确匹配；Linux、Windows job 分别校验自己的发布资产集合；Release job 合并后校验 8 个发布文件、SBOM、bundle/installer manifest 和完整 `SHA256SUMS` 覆盖。
 
 ## 后续执行清单（按顺序）
 
@@ -62,10 +63,10 @@
 - [ ] **具体本地 ASR 模型**：loopback HTTP 适配器、WAV 封装、超时和返回校验已完成；待选择、授权并在本机部署实际 Whisper/Vosk 等模型服务。仓库不下载或捆绑模型。
 - [x] **离线更新链**：`build:update`、`apply-update.cjs` 和 `docs/offline-updates.md` 已完成本地签名、完整性、原子切换、失败清理和回滚；网络下载、自动更新和原版 generic updater 仍未接入。
 - [x] **本地会话备份**：`session.export`/`session.import` 和 Dashboard 导入/导出已完成版本化 JSON、敏感字段清理、认证保护、主进程 schema 校验和冲突整批拒绝；跨版本迁移仍未开放。
-- [x] **SBOM 与发布清单**：`npm run sbom` 生成 CycloneDX 1.5，Linux bundle 内置 SBOM，bundle/Debian checker 会校验依赖、版本和来源提交；生产代码签名仍待发布密钥。
+- [x] **SBOM 与发布清单**：`npm run sbom` 生成 CycloneDX 1.5，Linux/Windows bundle、Debian 和 installer checker 会校验依赖、版本、来源提交和文件哈希；Release job 还会生成覆盖全部发布资产的 `SHA256SUMS`；生产代码签名仍待发布密钥。
 - [x] **Linux 可安装桌面包**：生成 Debian x64 包，提供 `/opt` bundle、系统启动器和桌面入口，并在 CI 解包复验 manifest；代码签名和自动更新仍未完成。
-- [x] **Windows x64 portable 发布包**：GitHub Windows runner 安装并裁剪 Tesseract runtime，内置 `eng`/`chi_sim` 语言数据，构建后通过 bundle checker 和真实 Electron smoke；传统安装器、代码签名和自动更新仍未完成。
-- [x] **Windows x64 可安装发布包**：从同一个已校验 bundle 生成 Inno Setup 安装器，创建开始菜单/桌面快捷方式和卸载入口；Windows CI 会在临时目录真实安装、运行 packaged Electron smoke、卸载并检查 runtime 清理；代码签名和自动更新仍未完成。
+- [x] **Windows x64 portable 发布包**：GitHub Windows runner 安装并裁剪 Tesseract runtime，内置 `eng`/`chi_sim` 语言数据，构建后通过 bundle checker、平台资产门禁和真实 Electron smoke；代码签名和自动更新仍未完成。
+- [x] **Windows x64 可安装发布包**：从同一个已校验 bundle 生成 Inno Setup 安装器，创建开始菜单/桌面快捷方式和卸载入口；Windows CI 会在临时目录真实安装、运行 packaged Electron smoke、卸载并检查 runtime 清理，再由合并 Release job 校验安装器清单和全量校验和；代码签名和自动更新仍未完成。
 - [x] **本地 ASR 生命周期管理**：可选 supervisor 以 loopback `/healthz` 为就绪条件，使用无 shell 的 JSON argv 启动子进程，有限重试、静态错误、SIGTERM/SIGKILL 清理和状态暴露均有自动化测试；实际模型和识别质量仍未验证。
 
 ## 后续目标与完成条件

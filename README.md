@@ -51,14 +51,14 @@
 | Windows x64 安装器 | 已接入发布链路，签名待做 | GitHub Windows runner 使用 Inno Setup 生成带开始菜单/桌面快捷方式和卸载入口的安装包，并在安装后运行 Electron smoke；当前安装包未签名，可能触发 SmartScreen 提示 |
 | 离线签名更新与回滚 | 已完成本地链路，本机 GPG/TAR 已验证，生产密钥待配 | 本地 GPG detached signature、归档哈希、tar 路径检查、原子 `current/previous` 指针和失败清理；`npm run update:verify -- --json` 使用临时密钥验证签名、安装和回滚；不连接原版更新服务器 |
 | 本地会话备份导入/导出 | 已完成 | Dashboard 导出和导入版本化 JSON；递归清理认证凭据，冲突整批拒绝，不上传网络 |
-| SBOM 与发布清单 | 已完成本地生成，生产签名待配 | `npm run sbom` 生成 CycloneDX 1.5，Linux bundle 和 Debian checker 会验证 SBOM；代码签名仍需发布密钥 |
+| SBOM 与发布清单 | 已完成本地生成，生产签名待配 | `npm run sbom` 生成 CycloneDX 1.5；Linux/Windows 发布 job 会验证平台资产、安装器清单和完整 `SHA256SUMS` 覆盖；代码签名仍需发布密钥 |
 | Windows 动态行为对照 | 待做 | 需要授权的 Windows 虚拟机和隔离网络环境 |
 
 因此，当前版本适合本地运行、理解架构和继续替换 provider，不能声称已经完全复刻原软件。
 
 ## 下载安装
 
-每次推送 `v*` tag 后，GitHub Actions 会自动构建并发布对应版本。普通使用者不需要安装 Node.js、npm 或 Python，只需要下载对应平台的文件：
+每次推送与 `package.json` 精确匹配的 `v*` tag 后，GitHub Actions 会自动构建并发布对应版本。发布 job 会先校验平台资产集合，再在 Release job 合并校验安装器、bundle manifest、SBOM 和三个可下载二进制，最后生成覆盖全部 8 个发布文件的 `SHA256SUMS`。普通使用者不需要安装 Node.js、npm 或 Python，只需要下载对应平台的文件：
 
 | 平台 | 下载 | 使用方式 |
 |---|---|---|
@@ -120,7 +120,7 @@ npm run check:linux-bundle
 ./dist/interviewcoder-local-rebuild-linux-x64/run.sh
 ```
 
-bundle 只包含当前仓库的 `apps/`、`packages/`、`services/` 和已安装 Electron runtime。`bundle-manifest.json` 记录每个文件的大小和 SHA-256；`check:linux-bundle` 会校验清单、启动器权限和原版安装器/native 文件排除。CI 传入 `CODING_HELP_EXPECTED_REVISION` 时还会校验 bundle 来源提交 SHA。发布包当前没有代码签名或自动更新；Windows portable 包通过 GitHub Release 提供，macOS 暂无正式包。
+bundle 只包含当前仓库的 `apps/`、`packages/`、`services/` 和已安装 Electron runtime。`bundle-manifest.json` 记录每个文件的大小和 SHA-256；`check:linux-bundle` 会校验清单、启动器权限和原版安装器/native 文件排除。CI 传入 `CODING_HELP_EXPECTED_REVISION` 时还会校验 bundle 来源提交 SHA。发布包当前没有代码签名或自动更新；Windows portable 包和安装器通过 GitHub Release 提供，macOS 暂无正式包。发布资产目录可用 `node tools/release-assets.cjs dist/release --scope=linux`、`--scope=windows` 或 `--verify-checksums` 做同样的本地复核。
 
 在 Windows runner 上可以生成 portable bundle：
 

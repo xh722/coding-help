@@ -1,6 +1,6 @@
 {
   "name": "interviewcoder-local-rebuild",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "private": true,
   "main": "apps/desktop/main/index.cjs",
   "scripts": {
@@ -23,6 +23,9 @@
     "check:windows-bundle": "node tools/check-windows-bundle.cjs",
     "build:windows-installer": "node tools/build-windows-installer.cjs",
     "check:windows-installer": "node tools/check-windows-installer.cjs",
+    "check:release-assets": "node tools/release-assets.cjs",
+    "release:checksums": "node tools/release-assets.cjs --write-checksums",
+    "check:release-tag": "node tools/check-release-tag.cjs",
     "update:verify": "node tools/update-verify.cjs",
     "local:preflight": "node tools/local-capability-preflight.cjs",
     "sbom": "node tools/generate-sbom.cjs",

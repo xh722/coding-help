@@ -19,7 +19,7 @@ npm run check:linux-bundle
 ./dist/interviewcoder-local-rebuild-linux-x64/run.sh
 ```
 
-构建目录只使用当前 checkout 的应用文件和已安装 Electron runtime；清单校验每个文件的 SHA-256。生成的 `dist/` 被 Git 忽略，不会提交二进制产物。代码签名和自动更新仍需发布密钥与受控环境；Windows x64 portable ZIP 和 Inno Setup 安装器已接入 GitHub Release 流程。
+构建目录只使用当前 checkout 的应用文件和已安装 Electron runtime；清单校验每个文件的 SHA-256。生成的 `dist/` 被 Git 忽略，不会提交二进制产物。代码签名和自动更新仍需发布密钥与受控环境；Windows x64 portable ZIP 和 Inno Setup 安装器已接入 GitHub Release 流程，Release job 会额外校验 8 个发布文件和完整 `SHA256SUMS` 覆盖。
 
 `npm test` 使用 Node 内置测试运行器覆盖认证、存储、IPC、会话状态机、provider、local API 和端到端本地流程。`npm run check` 对仓库中的 JavaScript/CommonJS 文件执行语法检查。
 
@@ -37,6 +37,15 @@ npm run build:windows
 npm run check:windows-bundle
 npm run build:windows-installer
 npm run check:windows-installer
+```
+
+发布前可以在已准备好的 `dist/release` 目录运行同一套资产门禁：
+
+```bash
+node tools/release-assets.cjs dist/release --scope=linux
+node tools/release-assets.cjs dist/release --scope=windows
+node tools/release-assets.cjs dist/release --write-checksums
+node tools/release-assets.cjs dist/release --verify-checksums
 ```
 
 安装目录只放程序文件；模型 endpoint、API key 和会话数据仍保存在当前 Windows 用户的 Electron `userData` 目录，卸载程序不会把这些用户数据上传到网络。首次启动会自动进入本地模式，不需要先填账号；如主动退出，可点击 `Continue in local mode` 恢复。然后在 `MODEL API / Connect your model profiles` 卡片分别填写 Interview coach、Coding answer、Transcription/OCR 三个 Profile 的 endpoint、API key 和模型名，协议默认使用 `Auto detect`；每个 Profile 都可单独点击 `Test connection`，Interview Profile 还可用 `Use Interview profile for all` 复用 endpoint、模型名和协议，全部填好后点击 `Save model profiles`。连接测试不写入设置文件；API key 留空时，应用只会在主进程内复用对应 Profile 已保存的 key，不会回填到页面。当前文本回答支持 OpenAI Chat、OpenAI Responses 和 Anthropic Messages；远程音频转写仍只支持 OpenAI-compatible Chat 路径。旧版单模型配置会自动映射到三个 Profile，Coding comparison alternates 只归属于 Coding Profile。
