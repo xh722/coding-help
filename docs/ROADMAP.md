@@ -28,7 +28,7 @@
 - [x] **v0.9.0 功能分离模型 Profile**：面试教练、Coding 答案和远程转写分别配置 endpoint、API key、模型名和协议；旧 flat 配置、旧环境变量和 Coding comparison alternates 自动兼容迁移；公共 IPC/UI 只返回脱敏状态。
 - [x] **v0.9.1 Overlay 交互隐私控制**：Overlay 支持持久化鼠标穿透模式，主进程通过 `setIgnoreMouseEvents` 统一控制；Dashboard 会显示应用状态，快捷键仍可隐藏/恢复窗口。
 - [x] **v0.9.4 安装后即用、多显示器 OCR 与共享隐身稳定性**：首次打开自动进入本地工作区，保留手动登录入口；Interview Profile 可一键复用到其他 Profile；截图、全屏 OCR、Focused OCR 和拖拽选区支持选择任意已枚举显示器；显示器热插拔自动刷新，区域选择器在目标显示器变化时安全失效，截图按目标显示器尺寸请求缩略图；共享隐身开关会同步已打开的临时选区窗口。
-- [x] **v0.9.6 发布链路完整性与 Electron ready 时序修复**：tag 必须与 `package.json` 版本精确匹配；Linux、Windows job 分别校验自己的发布资产集合；Release job 合并后校验 8 个发布文件、SBOM、bundle/installer manifest 和完整 `SHA256SUMS` 覆盖；主进程把 `screen` 监听延迟到 `app.ready` 后，避免真实 runner 上启动竞态。
+- [x] **v0.9.7 发布链路完整性、Electron ready 时序与 CI 环境隔离修复**：tag 必须与 `package.json` 版本精确匹配；Linux、Windows job 分别校验自己的发布资产集合；Release job 合并后校验 8 个发布文件、SBOM、bundle/installer manifest 和完整 `SHA256SUMS` 覆盖；主进程把 `screen` 监听延迟到 `app.ready` 后，release tag 校验只在 CLI 无参数时读取 runner 环境，避免测试污染。
 
 ## 后续执行清单（按顺序）
 
