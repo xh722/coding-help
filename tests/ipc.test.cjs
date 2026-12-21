@@ -12,7 +12,7 @@ test('allowlist contains every renderer command', () => {
     'knowledge.list', 'knowledge.import', 'knowledge.delete', 'knowledge.search', 'knowledge.get-settings', 'knowledge.set-enabled',
     'career.get-board', 'career.add-application', 'career.update-application', 'career.delete-application', 'career.add-offer', 'career.update-offer', 'career.delete-offer',
     'interview.suggest', 'suggestion.cancel',
-    'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region', 'capture.pick-ocr-region', 'capture.region-selected', 'capture.region-cancel',
+    'capture.get-displays', 'capture.take-screenshot', 'capture.ocr-screen', 'capture.ocr-region', 'capture.pick-ocr-region', 'capture.region-selected', 'capture.region-cancel', 'capture.ocr-watch-start', 'capture.ocr-watch-stop', 'capture.ocr-watch-status',
     'coding.analyze-text', 'coding.cancel',
     'privacy.get-status', 'privacy.set-shared-stealth', 'privacy.set-minimize-to-tray', 'privacy.clear-local-data', 'window.toggle-boss-key', 'window.show-dashboard',
     'audio.select-file', 'audio.use-demo', 'audio.get-status', 'audio.use-microphone', 'audio.use-system',
@@ -44,6 +44,10 @@ test('screen capture commands accept an optional display id', () => {
   assert.equal(validateCommand('capture.ocr-region', { x: 0, y: 0, width: 100, height: 100, displayId: 'display-2' }).ok, true);
   assert.equal(validateCommand('capture.pick-ocr-region', { displayId: 'display-2' }).ok, true);
   assert.equal(validateCommand('capture.ocr-screen', { displayId: 2 }).ok, false);
+  assert.equal(validateCommand('capture.ocr-watch-start', { displayId: 'display-2', intervalMs: 3000 }).ok, true);
+  assert.equal(validateCommand('capture.ocr-watch-start', { intervalMs: '3000' }).ok, false);
+  assert.equal(validateCommand('capture.ocr-watch-stop', {}).ok, true);
+  assert.equal(validateCommand('capture.ocr-watch-status', {}).ok, true);
 });
 
 test('session.start rejects missing metadata title and unknown fields', () => {

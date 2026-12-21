@@ -618,6 +618,75 @@ test('main OCR captures the primary display in memory and broadcasts only the re
   assert.equal(events.some((event) => event.dataUrl), false);
 });
 
+test('main auto OCR only analyzes changed screen text and exposes watch status', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const events = [];
+  const requests = [];
+  const texts = ['Two\nSum', ' Two Sum ', 'Three Sum'];
+  const timer = { setTimeout: () => 1, clearTimeout: () => {} };
+  const deps = createAppDependencies({
+    ocrWatchTimer: timer,
+    screen: { getPrimaryDisplay: () => ({ id: 7, bounds: { width: 1280, height: 720 } }) },
+    desktopCapturer: { getSources: async () => [{ display_id: '7', thumbnail: { toPNG: () => Buffer.from('png-bytes') } }] },
+    screenOcr: { recognize: async () => ({ ok: true, text: texts.shift(), language: 'eng', chars: 8 }) },
+    codingAssistant: { analyze: async (value) => { requests.push(value); return { summary: `answer:${value.text}`, code: 'return answer;' }; } },
+    clock: () => 100,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  const started = await deps.router.dispatch('capture.ocr-watch-start', { intervalMs: 2000 }, { source: 'renderer', windowId: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  await deps.ocrWatch.poll();
+  await deps.ocrWatch.poll();
+
+  assert.equal(started.running, true);
+  assert.equal((await deps.router.dispatch('capture.ocr-watch-status', {}, { source: 'renderer', windowId: 1 })).running, true);
+  assert.deepEqual(requests.map((request) => ({ text: request.text, source: request.source })), [
+    { text: 'Two Sum', source: 'screen-ocr-auto' },
+    { text: 'Three Sum', source: 'screen-ocr-auto' },
+  ]);
+  assert.equal(events.filter((event) => event.type === 'ocr-watch.changed').length, 2);
+  assert.equal(events.filter((event) => event.type === 'ocr-watch.unchanged').length, 1);
+
+  const stopped = await deps.router.dispatch('session.stop', {}, { source: 'renderer', windowId: 1 });
+  assert.equal((await deps.router.dispatch('capture.ocr-watch-status', {}, { source: 'renderer', windowId: 1 })).running, false);
+  assert.equal(stopped.state, 'idle');
+});
+
+test('main auto OCR aborts an in-flight Coding answer when the screen changes', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  const events = [];
+  const texts = ['Old question', 'New question'];
+  let aborted = false;
+  const timer = { setTimeout: () => 1, clearTimeout: () => {} };
+  const deps = createAppDependencies({
+    ocrWatchTimer: timer,
+    screen: { getPrimaryDisplay: () => ({ id: 7, bounds: { width: 1280, height: 720 } }) },
+    desktopCapturer: { getSources: async () => [{ display_id: '7', thumbnail: { toPNG: () => Buffer.from('png-bytes') } }] },
+    screenOcr: { recognize: async () => ({ ok: true, text: texts.shift(), language: 'eng', chars: 12 }) },
+    codingAssistant: {
+      analyze: ({ signal }) => new Promise((resolve, reject) => {
+        signal?.addEventListener('abort', () => { aborted = true; reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })); }, { once: true });
+        setTimeout(() => resolve({ summary: 'old answer', code: 'return old;' }), 100);
+      }),
+    },
+    clock: () => 100,
+  });
+  deps.windows.dashboard = { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } };
+  t.after(() => deps.shutdown());
+
+  await deps.router.dispatch('capture.ocr-watch-start', { intervalMs: 2000 }, { source: 'renderer', windowId: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  await deps.ocrWatch.poll();
+  await new Promise((resolve) => setImmediate(resolve));
+  await deps.ocrWatch.poll();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(aborted, true);
+  assert.equal(events.some((event) => event.type === 'coding-answer.failed' && event.code === 'CODING_ASSISTANT_CANCELLED'), true);
+});
+
 test('main OCR sends recognized coding text to the configured assistant and broadcasts the answer', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const events = [];
@@ -635,7 +704,8 @@ test('main OCR sends recognized coding text to the configured assistant and broa
   const result = await deps.router.dispatch('capture.ocr-screen', {}, { source: 'renderer', windowId: 1 });
   assert.equal(result.ok, true);
   assert.deepEqual(result.coding, { ok: true, title: 'Two sum', summary: 'Use a hash map.', approach: ['Scan once'], code: 'return result;', complexity: { time: 'O(n)', space: 'O(n)' } });
-  assert.deepEqual(request, { text: 'Given an array and target, return two indices.', language: 'eng', source: 'screen-ocr' });
+  const { signal: _signal, ...requestWithoutSignal } = request;
+  assert.deepEqual(requestWithoutSignal, { text: 'Given an array and target, return two indices.', language: 'eng', source: 'screen-ocr' });
   assert.deepEqual(events.map((event) => event.type), ['screen-ocr.started', 'screen-ocr.result', 'coding-answer.started', 'coding-answer.result']);
   assert.equal(events.some((event) => event.png || event.dataUrl || event.screenshot), false);
 });

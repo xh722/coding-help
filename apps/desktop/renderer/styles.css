@@ -35,6 +35,10 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; background: #78a6ff;
 .privacy-toggle input { margin-top: 3px; accent-color: #78a6ff; }
 .privacy-toggle strong, .privacy-toggle small { display: block; }
 .privacy-toggle small { margin-top: 4px; color: #8996aa; line-height: 1.4; }
+.ocr-watch-toggle { display: flex; align-items: flex-start; gap: 8px; }
+.ocr-watch-toggle input { margin-top: 3px; accent-color: #78a6ff; }
+.ocr-watch-toggle strong, .ocr-watch-toggle small { display: block; }
+.ocr-watch-toggle small { margin-top: 4px; color: #8996aa; line-height: 1.4; }
 .shell-actions { margin-top: 0; }
 .ocr-tools .card-heading { margin-bottom: 12px; }
 .ocr-region-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

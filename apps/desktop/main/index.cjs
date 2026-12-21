@@ -36,6 +36,7 @@ const { DEFAULT_MAX_PDF_BYTES, extractPdfText } = require('../../../packages/cor
 const { buildInterviewReview } = require('../../../packages/core/review.cjs');
 const { createCareerStore } = require('../../../packages/core/career.cjs');
 const { buildCapabilityDashboard } = require('../../../packages/core/capability.cjs');
+const { createOcrWatch } = require('../../../packages/core/ocr-watch.cjs');
 const { optimizeResume } = require('../../../packages/core/resume.cjs');
 const { createUpdateChecker, isTrustedUpdateUrl } = require('../../../packages/core/update-check.cjs');
 
@@ -736,6 +737,7 @@ function createAppDependencies(options = {}) {
     AUDIO_ERROR: 'Audio input failed.',
   };
   const audioBusy = () => startingSession || ['active', 'paused'].includes(session.getSnapshot().state);
+  let ocrWatch = null;
   const audioStatus = () => ({
     source: selectedAudio.source, label: selectedAudio.label, state: audioState,
     sampleRate: selectedAudio.sampleRate || 16000, channels: selectedAudio.channels || 1,
@@ -761,6 +763,7 @@ function createAppDependencies(options = {}) {
     if (['pcm_u8', 'pcm_s16le', 'pcm_s24le', 'pcm_s32le'].includes(event.format)) safe.format = event.format;
     audioState = event.type.slice(6);
     if (event.type === 'audio.error') {
+      ocrWatch?.stop();
       safe.code = Object.hasOwn(audioMessages, event.code) ? event.code : 'AUDIO_ERROR';
       safe.message = audioMessages[safe.code];
       audioFailure = { code: safe.code, message: safe.message };
@@ -847,6 +850,7 @@ function createAppDependencies(options = {}) {
     } finally { startingSession = false; }
   }
   async function stopSession() {
+    ocrWatch?.stop();
     if (!['active', 'paused'].includes(session.getSnapshot().state)) { await persistenceQueue; return session.getSnapshot(); }
     stoppingSession = true;
     try {
@@ -893,7 +897,7 @@ function createAppDependencies(options = {}) {
     CAPTURE_UNAVAILABLE: 'Screen capture is unavailable.',
     DISPLAY_NOT_FOUND: 'The selected display is unavailable.',
   };
-  async function ocrPrimaryDisplay(displayId = null) {
+  async function ocrPrimaryDisplay(displayId = null, { analyze = true, broadcastResult = true } = {}) {
     if (screenOcrInFlight) return { ok: false, error: { code: 'OCR_BUSY', message: 'Screen OCR is already running.' } };
     if (!desktopCapturer?.getSources || typeof screenOcr?.recognize !== 'function') {
       const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
@@ -930,8 +934,8 @@ function createAppDependencies(options = {}) {
         return result;
       }
       const result = { ok: true, text: recognized.text, language: recognized.language, chars: recognized.chars };
-      broadcast({ type: 'screen-ocr.result', text: result.text, language: result.language, chars: result.chars, timestamp: clock() });
-      const codingResult = coding ? await analyzeCodingText(result.text, result.language) : null;
+      if (broadcastResult) broadcast({ type: 'screen-ocr.result', text: result.text, language: result.language, chars: result.chars, timestamp: clock() });
+      const codingResult = analyze && coding ? await analyzeCodingText(result.text, result.language) : null;
       return coding ? { ...result, coding: codingResult } : result;
     } catch {
       const result = { ok: false, error: { code: 'CAPTURE_UNAVAILABLE', message: screenOcrMessages.CAPTURE_UNAVAILABLE } };
@@ -1000,7 +1004,19 @@ function createAppDependencies(options = {}) {
       screenOcrInFlight = false;
     }
   }
-  function analyzeCodingText(text, language, source = 'screen-ocr') {
+  ocrWatch = createOcrWatch({
+    timer: options.ocrWatchTimer || globalThis,
+    clock,
+    run: ({ displayId }) => ocrPrimaryDisplay(displayId, { analyze: false, broadcastResult: false }),
+    onEvent: (event) => broadcast(event),
+    onChanged: async (result) => {
+      broadcast({ type: 'screen-ocr.result', text: result.text, language: result.language, chars: result.chars, automatic: true, timestamp: clock() });
+      void analyzeCodingText(result.text, result.language, 'screen-ocr-auto', { replace: true }).catch(() => {});
+      return { started: true };
+    },
+  });
+  function analyzeCodingText(text, language, source = 'screen-ocr', { replace = false } = {}) {
+    if (replace) codingAbortController?.abort();
     const run = codingQueue.then(async () => {
       const startedAt = clock();
       broadcast({ type: 'coding-answer.started', timestamp: startedAt });
@@ -1018,7 +1034,7 @@ function createAppDependencies(options = {}) {
             signal: controller.signal,
             onDelta: (delta) => broadcast({ type: 'coding-answer.delta', text: String(delta || ''), timestamp: clock() }),
           })
-          : activeCoding.analyze({ text, language, source, ...(selectedKnowledge.text ? { knowledgeContext: selectedKnowledge.text } : {}) });
+          : activeCoding.analyze({ text, language, source, signal: controller.signal, ...(selectedKnowledge.text ? { knowledgeContext: selectedKnowledge.text } : {}) });
         const alternateRuns = codingComparators.map(({ model, provider }) => Promise.resolve(provider.analyze({ text, language, source, ...(selectedKnowledge.text ? { knowledgeContext: selectedKnowledge.text } : {}), signal: controller.signal })).then((answer) => ({ model, answer })).catch((error) => ({ model, answer: controller.signal.aborted || error?.name === 'AbortError' ? { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled' } : { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable' } })));
         const [primaryResult, ...alternateResults] = await Promise.all([primaryRun, ...alternateRuns]);
         if (controller.signal.aborted) throw Object.assign(new Error('Coding answer generation was cancelled.'), { name: 'AbortError' });
@@ -1290,7 +1306,7 @@ function createAppDependencies(options = {}) {
       if (!token || typeof sessionApi.delete !== 'function') return { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Sign in required' } };
       try { await sessionApi.delete(token, id); return { ok: true }; } catch { return { ok: false, error: { code: 'SESSION_DELETE_FAILED', message: 'Unable to delete session' } }; }
     },
-    'capture.get-displays': () => listDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': ({ displayId }) => ocrPrimaryDisplay(displayId), 'capture.ocr-region': ({ displayId, ...region }) => ocrDisplayRegion(region, displayId), 'capture.pick-ocr-region': ({ displayId }) => pickOcrRegion(displayId), 'capture.region-selected': (region) => selectOcrRegion(region), 'capture.region-cancel': () => { closeRegionPicker(); return { ok: true, cancelled: true }; },
+    'capture.get-displays': () => listDisplays(), 'capture.take-screenshot': ({ displayId }) => capture.takeScreenshot(displayId), 'capture.ocr-screen': ({ displayId }) => ocrPrimaryDisplay(displayId), 'capture.ocr-region': ({ displayId, ...region }) => ocrDisplayRegion(region, displayId), 'capture.pick-ocr-region': ({ displayId }) => pickOcrRegion(displayId), 'capture.region-selected': (region) => selectOcrRegion(region), 'capture.region-cancel': () => { closeRegionPicker(); return { ok: true, cancelled: true }; }, 'capture.ocr-watch-start': ({ displayId, intervalMs }) => { const status = ocrWatch.start({ displayId, intervalMs }); void ocrWatch.poll(); return status; }, 'capture.ocr-watch-stop': () => ocrWatch.stop(), 'capture.ocr-watch-status': () => ocrWatch.status(),
     'overlay.set-visible': ({ visible }) => setOverlayVisible(visible),
     'overlay.set-click-through': ({ enabled }) => setOverlayClickThrough(enabled),
     'overlay.set-bounds': (bounds) => { const overlay = windows.overlay; if (!overlay || overlay.isDestroyed?.()) return { ok: false, error: { code: 'OVERLAY_UNAVAILABLE', message: 'Overlay is unavailable' } }; if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return { ok: false, error: { code: 'INVALID_BOUNDS', message: 'Invalid overlay bounds' } }; overlay.setBounds(bounds); return { ok: true, bounds: { ...bounds } }; },
@@ -1341,7 +1357,7 @@ function createAppDependencies(options = {}) {
       if (!trusted || event.senderFrame !== event.sender.mainFrame) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
       const pickerOnlyCommand = command === 'capture.region-selected' || command === 'capture.region-cancel';
       if (pickerOnlyCommand && (event.sender !== windows.regionPicker?.webContents || event.sender.getURL() !== regionPickerUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
-    const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command.startsWith('career.') || command.startsWith('update.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'capture.ocr-region' || command === 'capture.pick-ocr-region' || command === 'coding.analyze-text' || command === 'coding.cancel' || command === 'session.review' || command === 'capability.get-dashboard' || command === 'resume.optimize' || command.startsWith('privacy.') || command.startsWith('window.') || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
+      const dashboardOnlyCommand = typeof command === 'string' && (command.startsWith('audio.microphone-') || command.startsWith('audio.system-') || command.startsWith('knowledge.') || command.startsWith('career.') || command.startsWith('update.') || command === 'audio.use-microphone' || command === 'audio.use-system' || command === 'audio.get-system-capabilities' || command === 'capture.ocr-screen' || command === 'capture.ocr-region' || command === 'capture.pick-ocr-region' || command.startsWith('capture.ocr-watch-') || command === 'coding.analyze-text' || command === 'coding.cancel' || command === 'session.review' || command === 'capability.get-dashboard' || command === 'resume.optimize' || command.startsWith('privacy.') || command.startsWith('window.') || (['microphone', 'system'].includes(selectedAudio.source) && ['session.start', 'session.resume'].includes(command)));
       if (dashboardOnlyCommand && (event.sender !== windows.dashboard?.webContents || event.sender.getURL() !== dashboardUrl)) return { ok: false, error: { code: 'INVALID_CONTEXT', message: 'Invalid renderer context' } };
       return router.dispatch(command, payload, { source: 'renderer', windowId: event.sender.id });
     });
@@ -1351,7 +1367,7 @@ function createAppDependencies(options = {}) {
     shutdownPromise ||= serialize(async () => { unregisterDesktopShortcuts(electron?.globalShortcut); unregisterDisplayListeners(); closeRegionPicker(); await stopSession(); audio.stop(); transcription.stop(); await asrSupervisor?.stop?.(); await suggestionQueue; await codingQueue; await persistenceQueue; await stopApi(); });
     return shutdownPromise;
   };
-  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, career, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, shellSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerDisplayListeners, registerScreenOcrShortcut, unregisterScreenOcrShortcut, registerDesktopShortcuts, unregisterDesktopShortcuts, getShellStatus, setSharedStealth, setMinimizeToTray, setOverlayClickThrough, setTrayAvailable, setAppQuitting, toggleBossKey, showDashboard, setOverlayVisible, ocrPrimaryDisplay, emit };
+  return { localApi, sessionApi, ensureApiStarted, getApiAddress: () => localApi.address(), stopApi, shutdown, flushSessionEvents: () => persistenceQueue, get offline() { return offline; }, setOfflineMode: () => { offline = true; }, auth, session, get audio() { return audio; }, capture, systemAudio, screenOcr, transcription, asrSupervisor, knowledge, career, get suggestions() { return suggestions; }, get coding() { return coding; }, modelSettingsStore, shellSettingsStore, router, handlers, windows, createWindow, createWindows, registerIpc, registerMediaPermissions, registerDisplayListeners, registerScreenOcrShortcut, unregisterScreenOcrShortcut, registerDesktopShortcuts, unregisterDesktopShortcuts, getShellStatus, setSharedStealth, setMinimizeToTray, setOverlayClickThrough, setTrayAvailable, setAppQuitting, toggleBossKey, showDashboard, setOverlayVisible, ocrPrimaryDisplay, ocrWatch, emit };
 }
 
 function createDesktopTray(electron, deps, requestQuit) {
