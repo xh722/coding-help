@@ -66,3 +66,16 @@ test('coding provider forwards cancellation to non-streaming remotes', async () 
   assert.equal(receivedSignal, controller.signal);
   assert.deepEqual({ ok: result.ok, code: result.code, status: result.status }, { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled' });
 });
+
+test('coding provider preserves safe remote failure codes and messages for the dashboard', async () => {
+  const provider = createCodingAssistantProvider({ remote: {
+    analyze: async () => { throw Object.assign(new Error('Model authentication failed. Check the API key.'), { code: 'MODEL_AUTH_FAILED' }); },
+  } });
+  const result = await provider.analyze({ text: 'Given an array, return the duplicate. Input and output are defined. Constraints: n <= 100.' });
+  assert.deepEqual({ ok: result.ok, code: result.code, status: result.status, text: result.text }, {
+    ok: false,
+    code: 'MODEL_AUTH_FAILED',
+    status: 'unavailable',
+    text: 'Model authentication failed. Check the API key.',
+  });
+});

@@ -33,6 +33,12 @@ function normalizeKnowledgeContext(value) {
   return String(value || '').replace(/\u0000/g, '').trim().slice(0, MAX_KNOWLEDGE_CONTEXT_CHARS);
 }
 
+function providerError(result, fallback) {
+  const error = new Error(result?.message || fallback);
+  if (typeof result?.code === 'string') error.code = result.code;
+  return error;
+}
+
 function buildCodingPrompt(problemText, knowledgeContext) {
   const context = normalizeKnowledgeContext(knowledgeContext);
   return context ? `${problemText}\n\nSelected local reference context (use only when relevant):\n${context}` : problemText;
@@ -67,7 +73,7 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
           temperature: 0.2,
           signal,
         });
-        if (!result.ok) throw new Error(result.message || 'Coding assistant service unavailable.');
+        if (!result.ok) throw providerError(result, 'Coding assistant service unavailable.');
         return parseChatContent(result.text);
       }
       const controller = new AbortController();
@@ -111,7 +117,7 @@ function createHttpCodingAssistant({ endpoint, apiKey, model, protocol = 'auto',
         signal,
         onDelta,
       });
-      if (!result.ok) throw new Error(result.message || 'Coding assistant service unavailable.');
+      if (!result.ok) throw providerError(result, 'Coding assistant service unavailable.');
       return parseChatContent(result.text);
     },
   };

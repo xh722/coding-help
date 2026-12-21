@@ -30,6 +30,7 @@
 - [x] **v0.9.4 安装后即用、多显示器 OCR 与共享隐身稳定性**：首次打开自动进入本地工作区，保留手动登录入口；Interview Profile 可一键复用到其他 Profile；截图、全屏 OCR、Focused OCR 和拖拽选区支持选择任意已枚举显示器；显示器热插拔自动刷新，区域选择器在目标显示器变化时安全失效，截图按目标显示器尺寸请求缩略图；共享隐身开关会同步已打开的临时选区窗口。
 - [x] **v0.9.11 Linux Electron smoke 自动本地登录兼容**：tag 必须与 `package.json` 版本精确匹配；Linux、Windows job 分别校验自己的发布资产集合；Release job 合并后校验 9 个发布资产、SBOM、bundle/installer manifest 和完整 `SHA256SUMS` 覆盖；主进程把 `screen` 监听延迟到 `app.ready` 后，release tag 校验隔离 runner 环境，Linux/Windows packaged Electron smoke 允许慢启动、自动本地登录和失败诊断；Windows Release staging 会把版本化构建清单规范化为实际上传的安装器文件名。
 - [x] **v0.9.12 官方 Release 更新检查**：Dashboard 手动访问项目 GitHub Release API，按当前 Linux/Windows x64 平台匹配安装包，严格校验 HTTPS 下载 URL 后交给系统浏览器；不保存网络配置、不发送模型数据、不后台轮询、不静默安装。
+- [x] **v0.9.13 Coding 答案恢复与交互完善**：模型失败保留脱敏错误码和可读原因；Dashboard 支持使用原题一键重试、复制完整结构化回答，并可把多模型对比中的可用结果直接设为主答案；不把题目、代码或模型原文写入会话历史。
 
 ## 后续执行清单（按顺序）
 

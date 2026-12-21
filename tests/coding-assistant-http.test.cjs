@@ -100,6 +100,18 @@ test('coding assistant uses OpenAI Responses through the shared model provider',
   assert.equal(result.summary, 'Use a monotonic stack.');
 });
 
+test('coding assistant preserves shared provider error codes for actionable UI feedback', async () => {
+  const assistant = createHttpCodingAssistant({
+    endpoint: 'https://api.example.test/v1', protocol: 'openai-chat', apiKey: 'secret-key', model: 'coding-model',
+    fetchImpl: async () => new Response('unauthorized', { status: 401 }),
+  });
+  await assert.rejects(() => assistant.analyze({ text: 'Given an array, return the duplicate.' }), (error) => {
+    assert.equal(error?.code, 'MODEL_AUTH_FAILED');
+    assert.equal(error?.message, 'Model authentication failed. Check the API key.');
+    return true;
+  });
+});
+
 test('coding assistant exposes structured completion streaming through the shared model provider', async () => {
   const encoder = new TextEncoder();
   const assistant = createHttpCodingAssistant({

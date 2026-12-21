@@ -25,6 +25,13 @@ function localResult(problemText, detection, status = 'unconfigured') {
   return { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status, detection, text: '已识别为 Coding 题，但尚未配置 Coding 模型 API。配置 CODING_HELP_CODING_URL 后可生成思路、代码和复杂度分析。' };
 }
 
+function failureResult(error, detection, signal) {
+  if (signal?.aborted || error?.name === 'AbortError') return { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled', detection, text: '模型回答生成已停止。' };
+  const code = typeof error?.code === 'string' && /^[A-Z0-9_.-]{1,80}$/.test(error.code) ? error.code : 'CODING_ASSISTANT_UNAVAILABLE';
+  const message = typeof error?.message === 'string' && error.message.trim() ? error.message.trim().slice(0, 240) : '模型服务暂时不可用，请检查连接设置后重试。';
+  return { ok: false, code, status: 'unavailable', detection, text: message };
+}
+
 function normalizeRemoteResult(value, detection) {
   const result = value && typeof value === 'object' ? value : { text: String(value || '') };
   const text = String(result.text || result.answer || result.solution || result.output_text || '').trim();
@@ -52,9 +59,7 @@ function createCodingAssistantProvider({ remote } = {}) {
       if (!problemText) return localResult(problemText, detection, 'local');
       return Promise.resolve(remote.analyze({ text: problemText, language, source, detection, knowledgeContext, signal }))
         .then((result) => normalizeRemoteResult(result, detection))
-        .catch((error) => signal?.aborted || error?.name === 'AbortError'
-          ? { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled', detection }
-          : { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable', detection });
+        .catch((error) => failureResult(error, detection, signal));
     },
     analyzeStream({ text, language, source = 'screen-ocr', knowledgeContext, onDelta, signal } = {}) {
       const problemText = normalizeProblemText(text);
@@ -63,9 +68,7 @@ function createCodingAssistantProvider({ remote } = {}) {
       if (!problemText) return localResult(problemText, detection, 'local');
       return Promise.resolve(remote.analyzeStream({ text: problemText, language, source, detection, knowledgeContext, onDelta, signal }))
         .then((result) => normalizeRemoteResult(result, detection))
-        .catch((error) => signal?.aborted || error?.name === 'AbortError'
-          ? { ok: false, code: 'CODING_ASSISTANT_CANCELLED', status: 'cancelled', detection }
-          : { ok: false, code: 'CODING_ASSISTANT_UNAVAILABLE', status: 'unavailable', detection });
+        .catch((error) => failureResult(error, detection, signal));
     },
   };
   return provider;

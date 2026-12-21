@@ -121,6 +121,8 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(read('index.html'), /id="coding-answer"/);
   assert.match(read('index.html'), /id="coding-answer-code"/);
   assert.match(read('index.html'), /id="coding-answer-copy"/);
+  assert.match(read('index.html'), /id="coding-answer-copy-all"/);
+  assert.match(read('index.html'), /id="coding-answer-retry"/);
   assert.match(read('index.html'), /id="coding-answer-sources"/);
   assert.match(read('index.html'), /id="privacy-shared-stealth"/);
   assert.match(read('index.html'), /id="privacy-status"/);
@@ -130,6 +132,9 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(app, /capture\.pick-ocr-region/);
   assert.match(app, /coding-answer\.comparison/);
   assert.match(app, /renderCodingComparison/);
+  assert.match(app, /Use this answer/);
+  assert.match(app, /Full answer copied/);
+  assert.match(app, /requestCodingAnalysis/);
   assert.match(app, /knowledgeSources/);
   assert.match(app, /renderKnowledgeSources/);
   assert.match(app, /renderQuestionGroups/);

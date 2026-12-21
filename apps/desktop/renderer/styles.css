@@ -42,6 +42,8 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; background: #78a6ff;
 .ocr-edit-label textarea { min-height: 110px; }
 .coding-code-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .coding-code-heading button { padding: 6px 10px; font-size: 11px; }
+.coding-answer .card-heading .actions { align-items: center; justify-content: flex-end; }
+.coding-answer .card-heading .actions button { padding: 6px 9px; font-size: 11px; }
 .model-settings-intro { max-width: 760px; line-height: 1.5; }
 .model-settings-help { margin-top: 8px; }
 .model-settings-intro + .form-grid { margin-top: 14px; }

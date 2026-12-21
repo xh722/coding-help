@@ -19,7 +19,7 @@ npm run check:linux-bundle
 ./dist/interviewcoder-local-rebuild-linux-x64/run.sh
 ```
 
-构建目录只使用当前 checkout 的应用文件和已安装 Electron runtime；清单校验每个文件的 SHA-256。生成的 `dist/` 被 Git 忽略，不会提交二进制产物。代码签名和自动更新仍需发布密钥与受控环境；Windows x64 portable ZIP 和 Inno Setup 安装器已接入 GitHub Release 流程，Release job 会额外校验 8 个发布文件和完整 `SHA256SUMS` 覆盖。
+构建目录只使用当前 checkout 的应用文件和已安装 Electron runtime；清单校验每个文件的 SHA-256。生成的 `dist/` 被 Git 忽略，不会提交二进制产物。代码签名和自动更新仍需发布密钥与受控环境；Windows x64 portable ZIP 和 Inno Setup 安装器已接入 GitHub Release 流程，Release job 会额外校验 9 个发布资产和完整 `SHA256SUMS` 覆盖。
 
 `npm test` 使用 Node 内置测试运行器覆盖认证、存储、IPC、会话状态机、provider、local API 和端到端本地流程。`npm run check` 对仓库中的 JavaScript/CommonJS 文件执行语法检查。
 
@@ -99,4 +99,4 @@ local API 只监听 `127.0.0.1`，默认使用随机端口。转写和建议由�
 
 Dashboard 的 `Use microphone` 提供设备选择，在点击 Start 后才申请访问麦克风；Pause 释放设备，Resume 重新采集。`Use system audio` 在点击 Start 后申请 display-capture，立即停止视频轨道，只留下系统回放音频。`Choose WAV file` 支持本地整数 PCM WAV；默认 `Use demo PCM` 是合成静音。四种输入都支持暂停、恢复、停止和重复会话。默认转写只显示演示文本与输入统计；设置 `CODING_HELP_TRANSCRIPTION_URL` 后使用用户自建的 loopback ASR 服务，没有该环境变量时也可以在 Dashboard 保存模型 API 以启用远程转写。Dashboard 的 `Local capabilities` 卡片可以刷新 OCR、音频、ASR 和离线更新诊断；实时 partial 只更新一行且不写入历史，final 才保存。详细格式、权限、远程音频隐私和错误处理及真实 Electron smoke 命令见 [音频输入指南](audio-input.md)。标准麦克风链路已通过合成设备验证，物理硬件与 Windows/macOS 系统音频权限尚未验收。
 
-在 `Screen` 下拉框选择题目所在显示器后，点击 `Recognize & solve` 或按 `CommandOrControl+Shift+O` 可识别该屏幕全屏内容。若题目只占屏幕一部分，可在 `Focused OCR` 填写所选屏幕的 `X/Y/Width/Height` 后点击 `Recognize region`，也可以点击 `Drag to select` 直接拖拽；坐标以所选显示器左上角为原点，区域必须完全位于该屏幕内。PNG 仅在内存中交给本地 Tesseract，Dashboard 只显示文字，不显示截图、不写入历史。识别文字会自动进入可编辑框，修正后点击 `Analyze edited text`。Linux/Ubuntu 需要 `tesseract-ocr`、`tesseract-ocr-chi-sim` 和 `tesseract-ocr-eng`；未安装时会显示静态不可用状态。代码答案可使用 `Copy code` 复制。完整边界见 [音频输入指南](audio-input.md) 和 [屏幕 OCR 与系统音频验证报告](../reports/screen-ocr-system-audio-verification-2026-11-15.md)。
+在 `Screen` 下拉框选择题目所在显示器后，点击 `Recognize & solve` 或按 `CommandOrControl+Shift+O` 可识别该屏幕全屏内容。若题目只占屏幕一部分，可在 `Focused OCR` 填写所选屏幕的 `X/Y/Width/Height` 后点击 `Recognize region`，也可以点击 `Drag to select` 直接拖拽；坐标以所选显示器左上角为原点，区域必须完全位于该屏幕内。PNG 仅在内存中交给本地 Tesseract，Dashboard 只显示文字，不显示截图、不写入历史。识别文字会自动进入可编辑框，修正后点击 `Analyze edited text`。Linux/Ubuntu 需要 `tesseract-ocr`、`tesseract-ocr-chi-sim` 和 `tesseract-ocr-eng`；未安装时会显示静态不可用状态。代码答案可使用 `Copy code` 复制，也可以使用 `Copy full answer` 复制题意、思路、复杂度、代码、边界和追问；模型失败时可直接点击 `Retry`，多模型对比结果可点击 `Use this answer` 替换主答案。完整边界见 [音频输入指南](audio-input.md) 和 [屏幕 OCR 与系统音频验证报告](../reports/screen-ocr-system-audio-verification-2026-11-15.md)。

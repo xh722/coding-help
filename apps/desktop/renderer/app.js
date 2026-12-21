@@ -4,7 +4,7 @@
   const microphone = window.createMicrophoneCapture({ bridge, mediaDevices: navigator.mediaDevices, AudioContextClass: window.AudioContext, AudioWorkletNodeClass: window.AudioWorkletNode, workletUrl: './pcm-worklet.js' });
   const systemAudio = window.createSystemAudioCapture({ bridge, mediaDevices: navigator.mediaDevices, AudioContextClass: window.AudioContext, AudioWorkletNodeClass: window.AudioWorkletNode, workletUrl: './pcm-worklet.js' });
   const $ = (id) => document.getElementById(id);
-  const state = { auth: null, session: null, history: [], selectedHistoryId: null, overlayVisible: false, capabilities: null, capabilityDashboard: null, modelSettings: null, shellStatus: null, update: null, displays: [], career: { applications: [], offers: [] }, knowledge: { documents: [], settings: { enabled: true } } };
+  const state = { auth: null, session: null, history: [], selectedHistoryId: null, overlayVisible: false, capabilities: null, capabilityDashboard: null, modelSettings: null, shellStatus: null, update: null, displays: [], codingInput: { text: '', language: '' }, latestCodingAnswer: null, codingComparison: [], career: { applications: [], offers: [] }, knowledge: { documents: [], settings: { enabled: true } } };
   let suggestionStreamItem = null;
   const transcriptTimeline = window.createTranscriptTimeline();
   const error = (message) => { const box = $('error'); box.textContent = message; box.hidden = !message; };
@@ -207,8 +207,131 @@
   function renderCapabilities(report) { state.capabilities = report || null; const list = $('capabilities-list'); const status = $('capabilities-status'); const hint = $('capabilities-hint'); if (!list || !status || !hint) return; list.replaceChildren(); const checks = report?.checks || {}; const labels = { ocr: 'Screen OCR', audio: 'Audio input', asr: 'Speech recognition', update: 'Offline updates' }; const statuses = { ready: 'Ready', needs_configuration: 'Needs setup', unavailable: 'Unavailable' }; for (const name of ['ocr', 'audio', 'asr', 'update']) { const check = checks[name]; const item = document.createElement('li'); item.dataset.capability = name; item.className = `capability-${check?.status || 'unavailable'}`; item.textContent = `${labels[name]} · ${statuses[check?.status] || 'Unavailable'}${check?.code ? ` · ${check.code}` : ''}`; list.append(item); } const remoteTranscription = report?.configuration?.transcription?.remote === true; const needsAsr = checks.asr?.status === 'needs_configuration' && !remoteTranscription; const remoteAssistant = report?.configuration?.interviewAssistant?.mode === 'remote'; const remoteCoding = report?.configuration?.codingAssistant?.mode === 'remote'; status.textContent = remoteTranscription ? 'Remote model API transcription is active; audio leaves this device.' : needsAsr ? 'Local speech recognition needs configuration.' : report?.ok === true ? 'Local capabilities are ready.' : 'Some local capabilities need attention.'; $('privacy').textContent = remoteAssistant || remoteCoding || remoteTranscription ? 'Privacy indicator: selected text/audio sent to configured model API' : 'Privacy indicator: local mode'; $('coding-assistant-mode').textContent = remoteCoding ? 'Coding answer API configured · OCR text will be sent after each manual screen analysis.' : 'Coding answer API is not configured; OCR text will still be shown.'; hint.textContent = remoteTranscription ? 'Remote transcription sends bounded WAV segments to the configured API. Stop the session before changing model settings.' : needsAsr ? 'Set WHISPER_MODEL to a local model directory, then configure CODING_HELP_TRANSCRIPTION_URL for the loopback ASR service.' : remoteAssistant || remoteCoding ? 'Model APIs receive text only; raw audio and screenshots remain local.' : 'Use Refresh diagnostics after changing local dependencies or permissions.'; renderAsrSetup(report); }
   function renderCodingList(id, values) { const list = $(id); if (!list) return; list.replaceChildren(); for (const value of Array.isArray(values) ? values : []) { const item = document.createElement('li'); item.textContent = value; list.append(item); } }
   function renderKnowledgeSources(sources) { const section = $('coding-answer-sources'); const list = $('coding-answer-sources-list'); if (!section || !list) return; list.replaceChildren(); const unique = []; const seen = new Set(); for (const source of Array.isArray(sources) ? sources : []) { const key = `${source.title || ''}\u0000${source.sourceName || ''}`; if (seen.has(key)) continue; seen.add(key); unique.push(source); } for (const source of unique.slice(0, 8)) { const item = document.createElement('li'); item.textContent = `${source.title || source.sourceName || 'Local reference'} · ${source.sourceName || 'local file'}${Number.isFinite(source.score) ? ` · match ${source.score}` : ''}`; list.append(item); } section.hidden = !list.children.length; }
-  function renderCodingAnswer(answer) { const box = $('coding-answer'); if (!box) return; box.hidden = false; $('coding-answer-heading').textContent = answer.title || 'Coding answer'; $('coding-answer-status').textContent = answer.source === 'remote' ? 'Model answer' : answer.status === 'unavailable' ? 'Model unavailable' : 'Local analysis'; $('coding-answer-cancel').disabled = true; $('coding-answer-stream').hidden = true; $('coding-answer-stream').textContent = ''; $('coding-answer-result').hidden = true; $('coding-answer-result').textContent = ''; $('coding-answer-summary').textContent = answer.summary || answer.text || 'No answer summary returned.'; renderKnowledgeSources(answer.knowledgeSources); $('coding-answer-code').textContent = answer.code || '(No code returned)'; $('coding-answer-copy').disabled = !answer.code; $('coding-answer-copy-status').textContent = ''; const complexity = answer.complexity || {}; $('coding-answer-complexity').textContent = [complexity.time && `Time: ${complexity.time}`, complexity.space && `Space: ${complexity.space}`].filter(Boolean).join(' · ') || 'Not provided'; renderCodingList('coding-answer-approach', answer.approach); renderCodingList('coding-answer-edge-cases', answer.edgeCases); renderCodingList('coding-answer-follow-ups', answer.followUps); }
-  function renderCodingComparison(event) { const section = $('coding-comparison'); const list = $('coding-comparison-list'); if (!section || !list) return; section.hidden = false; list.replaceChildren(); for (const variant of Array.isArray(event.variants) ? event.variants : []) { const card = document.createElement('article'); card.className = 'coding-variant'; const title = document.createElement('strong'); title.textContent = variant.model || 'Model'; const summary = document.createElement('p'); summary.textContent = variant.ok === false ? `Unavailable · ${variant.code || 'request failed'}` : variant.summary || variant.text || 'No summary returned.'; card.append(title, summary); if (variant.code) { const code = document.createElement('pre'); code.className = 'code-block'; code.textContent = variant.code; card.append(code); } list.append(card); } }
+  function renderCodingAnswer(answer) {
+    const box = $('coding-answer');
+    if (!box) return;
+    const normalized = answer && typeof answer === 'object' ? answer : {};
+    state.latestCodingAnswer = normalized;
+    box.hidden = false;
+    $('coding-answer-heading').textContent = normalized.title || 'Coding answer';
+    $('coding-answer-status').textContent = normalized.ok === false
+      ? normalized.status === 'cancelled' ? 'Generation stopped' : `Unavailable${normalized.code ? ` · ${normalized.code}` : ''}`
+      : normalized.source === 'remote' ? 'Model answer' : 'Local analysis';
+    $('coding-answer-cancel').disabled = true;
+    $('coding-answer-retry').disabled = !state.codingInput.text;
+    $('coding-answer-copy-all').disabled = normalized.ok === false || !codingAnswerText(normalized);
+    $('coding-answer-stream').hidden = true;
+    $('coding-answer-stream').textContent = '';
+    $('coding-answer-result').hidden = true;
+    $('coding-answer-result').textContent = '';
+    $('coding-answer-summary').textContent = normalized.summary || normalized.text || 'No answer summary returned.';
+    renderKnowledgeSources(normalized.knowledgeSources);
+    $('coding-answer-code').textContent = normalized.code || '(No code returned)';
+    $('coding-answer-copy').disabled = !normalized.code;
+    $('coding-answer-copy-status').textContent = '';
+    const complexity = normalized.complexity || {};
+    $('coding-answer-complexity').textContent = [complexity.time && `Time: ${complexity.time}`, complexity.space && `Space: ${complexity.space}`].filter(Boolean).join(' · ') || 'Not provided';
+    renderCodingList('coding-answer-approach', normalized.approach);
+    renderCodingList('coding-answer-edge-cases', normalized.edgeCases);
+    renderCodingList('coding-answer-follow-ups', normalized.followUps);
+  }
+  function renderCodingComparison(event) {
+    const section = $('coding-comparison');
+    const list = $('coding-comparison-list');
+    if (!section || !list) return;
+    state.codingComparison = Array.isArray(event?.variants) ? event.variants : [];
+    section.hidden = false;
+    list.replaceChildren();
+    for (const variant of state.codingComparison) {
+      const card = document.createElement('article');
+      card.className = 'coding-variant';
+      const heading = document.createElement('div');
+      heading.className = 'coding-code-heading';
+      const title = document.createElement('strong');
+      title.textContent = variant.model || 'Model';
+      heading.append(title);
+      if (variant.ok !== false) {
+        const select = document.createElement('button');
+        select.type = 'button';
+        select.className = 'secondary';
+        select.textContent = 'Use this answer';
+        select.addEventListener('click', () => renderCodingAnswer(variant));
+        heading.append(select);
+      }
+      const summary = document.createElement('p');
+      summary.textContent = variant.ok === false ? `Unavailable · ${variant.code || 'request failed'}${variant.text ? ` · ${variant.text}` : ''}` : variant.summary || variant.text || 'No summary returned.';
+      card.append(heading, summary);
+      if (variant.code) {
+        const code = document.createElement('pre');
+        code.className = 'code-block';
+        code.textContent = variant.code;
+        card.append(code);
+      }
+      list.append(card);
+    }
+  }
+  function codingAnswerText(answer) {
+    if (!answer || answer.ok === false) return '';
+    const complexity = answer.complexity || {};
+    const sections = [
+      answer.title || 'Coding answer',
+      '',
+      answer.summary || answer.text || '',
+      '',
+      'Approach:',
+      ...(Array.isArray(answer.approach) ? answer.approach.map((value, index) => `${index + 1}. ${value}`) : []),
+      '',
+      `Complexity: ${[complexity.time && `Time ${complexity.time}`, complexity.space && `Space ${complexity.space}`].filter(Boolean).join(' · ') || 'Not provided'}`,
+      '',
+      'Code:',
+      answer.code ? `\`\`\`${answer.language || ''}\n${answer.code}\n\`\`\`` : '(No code returned)',
+      '',
+      'Edge cases:',
+      ...(Array.isArray(answer.edgeCases) ? answer.edgeCases.map((value) => `- ${value}`) : []),
+      '',
+      'Follow-ups:',
+      ...(Array.isArray(answer.followUps) ? answer.followUps.map((value) => `- ${value}`) : []),
+    ];
+    return sections.join('\n').trim();
+  }
+  async function copyText(text) {
+    if (!text) return false;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {}
+    if (!copied) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.append(textarea);
+      textarea.select();
+      try { copied = document.execCommand('copy'); } catch {}
+      textarea.remove();
+    }
+    return copied;
+  }
+  async function requestCodingAnalysis(text, language, editStatus = null) {
+    const normalized = String(text || '').trim();
+    if (!normalized) {
+      if (editStatus) editStatus.textContent = 'Enter or recognize text first.';
+      return null;
+    }
+    state.codingInput = { text: normalized, language: String(language || '').trim() };
+    if (editStatus) editStatus.textContent = 'Generating answer…';
+    $('coding-answer').hidden = false;
+    $('coding-answer-status').textContent = 'Analyzing recognized question…';
+    $('coding-answer-retry').disabled = true;
+    const result = await call('coding.analyze-text', { text: normalized, language: state.codingInput.language });
+    if (editStatus && result) editStatus.textContent = 'Answer ready.';
+    if (!result) $('coding-answer-retry').disabled = false;
+    return result;
+  }
   function renderCodingDelta(text) { const box = $('coding-answer'); const stream = $('coding-answer-stream'); if (!box || !stream) return; box.hidden = false; $('coding-comparison').hidden = true; $('coding-answer-status').textContent = 'Generating model answer…'; $('coding-answer-cancel').disabled = false; stream.hidden = false; stream.textContent += String(text || ''); }
   function renderSuggestionStream(text, reset = false) { const list = $('suggestions'); if (!list) return; if (reset || !suggestionStreamItem) { suggestionStreamItem?.remove(); suggestionStreamItem = document.createElement('li'); suggestionStreamItem.className = 'streaming-event'; suggestionStreamItem.dataset.streamingSuggestion = 'true'; suggestionStreamItem.textContent = 'Generating coaching suggestion…'; const empty = list.querySelector('.empty'); if (empty) empty.remove(); list.prepend(suggestionStreamItem); } if (text) suggestionStreamItem.textContent += String(text); }
   function finishSuggestionStream() { suggestionStreamItem?.remove(); suggestionStreamItem = null; }
@@ -281,11 +404,11 @@
   $('screenshot').addEventListener('click', async () => { const displayId = selectedDisplayId(); if (!displayId) { error('No display is available for capture.'); return; } const result = await call('capture.take-screenshot', { displayId: String(displayId) }); if (result?.dataUrl) { $('screenshot-image').src = result.dataUrl; $('screenshot-preview').hidden = false; error(''); } });
   $('screen-display-refresh').addEventListener('click', refreshDisplays);
   function readOcrRegion() { const values = ['x', 'y', 'width', 'height'].map((name) => Number.parseInt($(`screen-ocr-${name}`).value, 10)); if (values.some((value) => !Number.isSafeInteger(value)) || values[0] < 0 || values[1] < 0 || values[2] <= 0 || values[3] <= 0) { $('screen-ocr-edit-status').textContent = 'Enter a positive display rectangle.'; return null; } return { x: values[0], y: values[1], width: values[2], height: values[3] }; }
-  function showOcrText(result) { $('screen-ocr-result').textContent = result.text || '(No text detected)'; $('screen-ocr-result').hidden = false; $('screen-ocr-editable').value = result.text || ''; $('screen-ocr-edit-status').textContent = `Recognized ${result.chars} characters; edit before analyzing if needed.`; if (result.coding) renderCodingAnswer(result.coding); }
+  function showOcrText(result) { state.codingInput = { text: String(result.text || '').trim(), language: String(result.language || $('language').value || '').trim() }; $('screen-ocr-result').textContent = result.text || '(No text detected)'; $('screen-ocr-result').hidden = false; $('screen-ocr-editable').value = result.text || ''; $('screen-ocr-edit-status').textContent = `Recognized ${result.chars} characters; edit before analyzing if needed.`; if (result.coding) renderCodingAnswer(result.coding); }
   $('screen-ocr').addEventListener('click', async () => { const result = await call('capture.ocr-screen', selectedDisplayPayload()); if (result?.ok) { showOcrText(result); $('screen-ocr-status').textContent = `Recognized ${result.chars} characters`; error(''); } });
   $('screen-ocr-region').addEventListener('click', async () => { const region = readOcrRegion(); if (!region) return; const button = $('screen-ocr-region'); button.disabled = true; $('screen-ocr-status').textContent = 'Recognizing selected region…'; const result = await call('capture.ocr-region', selectedDisplayPayload(region)); button.disabled = false; if (result?.ok) { showOcrText(result); $('screen-ocr-status').textContent = `Recognized region · ${result.chars} characters`; error(''); } });
   $('screen-ocr-pick-region').addEventListener('click', async () => { const result = await call('capture.pick-ocr-region', selectedDisplayPayload()); if (result?.ok) { $('screen-ocr-status').textContent = 'Drag across the interview question, then release to recognize it.'; error(''); } });
-  $('screen-ocr-analyze').addEventListener('click', async () => { const text = $('screen-ocr-editable').value.trim(); if (!text) { $('screen-ocr-edit-status').textContent = 'Enter or recognize text first.'; return; } const button = $('screen-ocr-analyze'); button.disabled = true; $('screen-ocr-edit-status').textContent = 'Generating answer from edited text…'; const result = await call('coding.analyze-text', { text, language: $('language').value.trim() }); if (result?.ok) { $('screen-ocr-edit-status').textContent = 'Edited text submitted.'; } button.disabled = false; });
+  $('screen-ocr-analyze').addEventListener('click', async () => { const button = $('screen-ocr-analyze'); button.disabled = true; await requestCodingAnalysis($('screen-ocr-editable').value, $('language').value.trim(), $('screen-ocr-edit-status')); button.disabled = false; });
   $('system-audio-check').addEventListener('click', async () => { const result = await call('audio.get-system-capabilities'); const box = $('system-audio-status'); if (!result || !box) return; box.hidden = false; box.textContent = result.capability === 'potential' ? `System audio API detected (${result.platform}); capture is not enabled. ${result.message}` : (result.message || 'System audio is unavailable.'); });
   $('overlay').addEventListener('click', async () => { state.overlayVisible = !state.overlayVisible; const result = await call('overlay.set-visible', { visible: state.overlayVisible }); if (result) $('overlay').textContent = state.overlayVisible ? 'Hide overlay' : 'Show overlay'; });
   $('audio-file').addEventListener('click', async () => { const status = await call('audio.select-file'); if (status) { renderAudio(status); error(''); } });
@@ -334,7 +457,9 @@
   $('privacy-clear-local-data').addEventListener('click', async () => { if (!confirm('Clear saved sessions, knowledge, career data, model settings and login credentials? Shared stealth and tray preferences will remain.')) return; const button = $('privacy-clear-local-data'); button.disabled = true; $('privacy-clear-status').textContent = 'Clearing local data…'; const result = await call('privacy.clear-local-data', { scope: 'all' }); if (result) { $('privacy-clear-status').textContent = 'Local data cleared. Privacy preferences were kept.'; await refresh(); } button.disabled = false; });
   $('resume-form').addEventListener('submit', async (event) => { event.preventDefault(); const button = $('resume-optimize'); button.disabled = true; $('resume-status').textContent = 'Analyzing locally…'; const result = await call('resume.optimize', { text: $('resume-text').value, targetRole: $('resume-role').value }); if (result?.ok) { $('resume-score').textContent = `${result.score}/100`; $('resume-score').className = `badge${result.score >= 70 ? ' active' : ''}`; $('resume-status').textContent = `${result.bulletCount} bullets · ${result.metricsCount} metrics · ${result.detectedKeywords?.length || 0} keywords detected`; for (const [id, values, empty] of [['resume-suggestions', result.suggestions, 'No suggestions.'], ['resume-rewrite-plan', result.rewritePlan, 'No rewrite plan.']]) { const list = $(id); list.replaceChildren(); for (const value of Array.isArray(values) ? values : []) { const item = document.createElement('li'); item.textContent = value; list.append(item); } if (!list.children.length) { const item = document.createElement('li'); item.className = 'empty'; item.textContent = empty; list.append(item); } } } button.disabled = false; });
   $('coding-answer-cancel').addEventListener('click', async () => { const result = await call('coding.cancel'); if (result?.cancelled) $('coding-answer-status').textContent = 'Stopping model answer…'; });
-  $('coding-answer-copy').addEventListener('click', async () => { const code = $('coding-answer-code').textContent; if (!code || code === '(No code returned)') return; let copied = false; try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(code); copied = true; } } catch {} if (!copied) { const textarea = document.createElement('textarea'); textarea.value = code; textarea.setAttribute('readonly', ''); textarea.style.position = 'fixed'; textarea.style.opacity = '0'; document.body.append(textarea); textarea.select(); try { copied = document.execCommand('copy'); } catch {} textarea.remove(); } $('coding-answer-copy-status').textContent = copied ? 'Code copied.' : 'Clipboard unavailable; select the code manually.'; });
+  $('coding-answer-retry').addEventListener('click', async () => { if (!state.codingInput.text) return; $('coding-answer-retry').disabled = true; await requestCodingAnalysis(state.codingInput.text, state.codingInput.language); });
+  $('coding-answer-copy').addEventListener('click', async () => { const code = $('coding-answer-code').textContent; if (!code || code === '(No code returned)') return; $('coding-answer-copy-status').textContent = (await copyText(code)) ? 'Code copied.' : 'Clipboard unavailable; select the code manually.'; });
+  $('coding-answer-copy-all').addEventListener('click', async () => { $('coding-answer-copy-status').textContent = (await copyText(codingAnswerText(state.latestCodingAnswer))) ? 'Full answer copied.' : 'Clipboard unavailable; select the answer manually.'; });
   window.localRebuild.onEvent((event) => {
     if (!event) return;
     if (event.type === 'shell.status') renderShellStatus(event);
@@ -350,11 +475,11 @@
     if (event.type === 'screen-ocr.started') { const display = state.displays.find((item) => String(item.id) === String(event.display)); $('screen-ocr-status').textContent = `Recognizing ${display?.primary ? 'primary display' : display ? 'selected display' : 'display'}`; }
     if (event.type === 'screen-ocr.result') { showOcrText(event); $('screen-ocr-status').textContent = `Recognized ${event.chars} characters`; }
     if (event.type === 'screen-ocr.failed') { $('screen-ocr-status').textContent = event.message || 'Screen OCR unavailable'; error(event.message || 'Screen OCR failed'); }
-    if (event.type === 'coding-answer.started') { $('coding-answer').hidden = false; $('coding-comparison').hidden = true; $('coding-answer-status').textContent = 'Analyzing recognized question…'; $('coding-answer-cancel').disabled = false; $('coding-answer-stream').hidden = true; $('coding-answer-stream').textContent = ''; }
+    if (event.type === 'coding-answer.started') { $('coding-answer').hidden = false; $('coding-comparison').hidden = true; state.latestCodingAnswer = null; $('coding-answer-status').textContent = 'Analyzing recognized question…'; $('coding-answer-cancel').disabled = false; $('coding-answer-retry').disabled = true; $('coding-answer-copy-all').disabled = true; $('coding-answer-stream').hidden = true; $('coding-answer-stream').textContent = ''; }
     if (event.type === 'coding-answer.delta') renderCodingDelta(event.text);
     if (event.type === 'coding-answer.result') renderCodingAnswer(event);
     if (event.type === 'coding-answer.comparison') renderCodingComparison(event);
-    if (event.type === 'coding-answer.failed') { $('coding-answer').hidden = false; $('coding-answer-cancel').disabled = true; $('coding-answer-stream').hidden = true; $('coding-answer-status').textContent = event.code === 'CODING_ASSISTANT_CANCELLED' ? 'Generation stopped' : event.code === 'CODING_ASSISTANT_UNAVAILABLE' ? 'Model unavailable' : 'Analysis failed'; $('coding-answer-summary').textContent = event.code === 'CODING_ASSISTANT_CANCELLED' ? 'Model answer generation was stopped.' : 'OCR succeeded, but no Coding answer was returned.'; }
+    if (event.type === 'coding-answer.failed') { $('coding-answer').hidden = false; $('coding-answer-cancel').disabled = true; $('coding-answer-retry').disabled = !state.codingInput.text; $('coding-answer-copy-all').disabled = true; $('coding-answer-stream').hidden = true; $('coding-answer-status').textContent = event.code === 'CODING_ASSISTANT_CANCELLED' ? 'Generation stopped' : event.code === 'CODING_ASSISTANT_UNAVAILABLE' ? 'Model unavailable' : 'Analysis failed'; $('coding-answer-summary').textContent = event.message || (event.code === 'CODING_ASSISTANT_CANCELLED' ? 'Model answer generation was stopped.' : 'OCR succeeded, but no Coding answer was returned.'); }
     if (event.type?.startsWith('audio.')) refreshAudio();
     if (event.type === 'transcript.partial' || event.type === 'transcript.final') { transcriptTimeline.apply(event); renderTranscript(); }
     if (event.type === 'suggestion.started') { renderSuggestionStream('', true); $('interview-status').textContent = event.source === 'manual' ? 'Generating coaching suggestion…' : 'Generating transcript coaching…'; $('interview-cancel').disabled = false; }
