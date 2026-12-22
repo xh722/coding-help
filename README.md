@@ -68,6 +68,8 @@
 | Debian/Ubuntu x64 | [下载 Linux `.deb`](https://github.com/xh722/coding-help/releases/latest/download/interviewcoder-local-rebuild-linux-x64.deb) | `sudo apt install ./interviewcoder-local-rebuild-linux-x64.deb` |
 | 所有平台 | [查看 GitHub Releases](https://github.com/xh722/coding-help/releases) | 可查看版本、校验和与 SBOM |
 
+Windows 首次安装、SHA-256 校验、SmartScreen、模型配置和排错步骤见 [Windows 首次运行与排错](docs/windows-first-run.md)。
+
 首次启动后，只需在 `MODEL API / Connect your model profiles` 中分别填写：
 
 1. 模型 API endpoint。

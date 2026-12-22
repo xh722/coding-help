@@ -9,6 +9,7 @@ test('repository exposes the local rebuild entry points', () => {
     'apps/desktop/preload/index.cjs',
     'services/local-api/server.cjs',
     'packages/core/backup.cjs',
+    'docs/windows-first-run.md',
   ]) {
     assert.equal(fs.existsSync(path.join(__dirname, '..', relative)), true, relative);
   }

@@ -27,7 +27,7 @@ npm run check:linux-bundle
 
 ## Windows 安装包
 
-GitHub Release 同时提供 Windows x64 安装器和 portable ZIP。普通使用者优先下载 `interviewcoder-local-rebuild-windows-x64-setup.exe`，双击后选择安装目录；安装器创建开始菜单和桌面快捷方式，并提供系统卸载入口。安装器包含 Electron runtime、应用代码和 Windows 内置 Tesseract OCR，不需要另装 Node.js 或 Tesseract。当前安装器未签名，Windows SmartScreen 可能需要用户确认；下载后可用 Release 中的 `SHA256SUMS` 校验文件。
+GitHub Release 同时提供 Windows x64 安装器和 portable ZIP。普通使用者优先下载 `interviewcoder-local-rebuild-windows-x64-setup.exe`，双击后选择安装目录；安装器创建开始菜单和桌面快捷方式，并提供系统卸载入口。安装器包含 Electron runtime、应用代码和 Windows 内置 Tesseract OCR，不需要另装 Node.js 或 Tesseract。当前安装器未签名，Windows SmartScreen 可能需要用户确认；下载后可用 Release 中的 `SHA256SUMS` 校验文件。面向收件人的校验、首次配置和排错步骤见 [`docs/windows-first-run.md`](windows-first-run.md)。
 
 只有需要从源码复现 Windows 安装器时，才在 Windows x64 runner 或本机安装 Node.js 24、Tesseract runtime 和 Inno Setup 6，然后执行：
 
