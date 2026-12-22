@@ -84,7 +84,7 @@ Windows 首次安装、SHA-256 校验、SmartScreen、模型配置和排错步�
 
 Dashboard 顶部的 `RELEASES` 卡片可以手动检查官方 GitHub Release。检查只在点击按钮后发生，不上传模型 API key、会话、截图或音频；发现新版本时，Windows 打开官方安装器下载，Linux 打开官方 Debian 包下载。下载和安装仍由用户确认，应用不会后台下载、静默替换或执行任意链接。
 
-每个 Profile 都可以单独点击 `Test connection` 验证 endpoint、API key 和模型名；测试使用当前输入，不会保存新的配置，但对已保存且未变化的 Profile 会保留脱敏的成功/失败状态和测试时间。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。Interview 和 Coding Profile 配置完成后点击 `Save model profiles`，即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 Transcription Profile 的 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
+每个 Profile 都应先点击 `Save model profiles` 保存 endpoint、API key 和模型名，再单独点击 `Test connection` 验证；修改后页面会阻止对未保存配置进行测试。测试不会保存新的配置，但对已保存且未变化的 Profile 会保留脱敏的成功/失败状态和测试时间。协议默认自动识别，也可以在下拉框中选择 OpenAI Chat、OpenAI Responses 或 Anthropic Messages。Interview 和 Coding Profile 配置完成后即可使用面试教练和 `Recognize & solve` 屏幕 Coding 答案；只有 Transcription Profile 的 OpenAI Chat 路径会启用当前远程语音转写。API key 只保存在当前用户的本地 Electron 配置中，不会写入会话备份或 README 所示的发布包。
 
 在 `LOCAL KNOWLEDGE / Reference documents` 卡片中导入自己的 Markdown、TXT、JSON 或可选中文本 PDF 文件。PDF 在本机由内置解析器提取文字，不依赖 Linux-only 的 `pdftotext`；扫描版/图片版 PDF 需要先做 OCR。应用只读取主动选择的文件，在本机按字符窗口切片并做关键词检索；打开 `Use matching context in model answers` 后，面试建议和屏幕 Coding 答案请求才会附带匹配片段。原始文件路径、未选择文件、截图、音频和 API key 不会进入模型请求，知识库文件只保存在本机用户数据目录。
 

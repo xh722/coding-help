@@ -524,6 +524,10 @@
   async function testModelProfile(name, buttonId, statusId) {
     const button = $(buttonId);
     const profile = readModelProfile(name);
+    if (state.modelConnection[name]?.state === 'dirty') {
+      renderModelConnectionStatus(name, profile);
+      return;
+    }
     const readiness = modelProfileReadiness({ ...profile, hasApiKey: Boolean(profile.apiKey) || Boolean(publicProfile(state.modelSettings || {}, name).hasApiKey) });
     if (!readiness.ready) {
       state.modelConnection[name] = { state: 'failure', message: `${readiness.label} — ${readiness.detail}` };

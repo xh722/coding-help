@@ -39,7 +39,7 @@ Write-Host "Verified $name"
    - `Interview coach`：面试问答和追问。
    - `Coding answer`：屏幕 OCR 识别后的代码题分析。
 3. 每个 Profile 填写 endpoint、模型名和可选 API key。API key 留空时会沿用该 Profile 已保存的 key，不会回填到页面。
-4. 先点击对应的 `Test connection`，再点击 `Save model profiles`。对已保存且未变化的 Profile，测试成功/失败状态会在重启后保留；修改 endpoint、模型名、协议或 API key 后状态会自动失效。页面会明确显示 `Not configured`、`Incomplete`、`Unsaved changes`、成功或失败状态。
+4. 先点击 `Save model profiles` 保存配置，再点击对应的 `Test connection`。修改后的 Profile 必须重新保存后才能测试；对已保存且未变化的 Profile，测试成功/失败状态会在重启后保留，修改 endpoint、模型名、协议或 API key 后状态会自动失效。页面会明确显示 `Not configured`、`Incomplete`、`Unsaved changes`、成功或失败状态。
 5. `Transcription / OCR` Profile 只在需要远程语音转写时配置；屏幕 OCR 本身使用本地 Tesseract，不需要远程转写 Profile。
 
 支持 `Auto detect`、OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。不同 Profile 可以使用不同服务商；应用只在执行对应模型功能时发送该功能所需的输入。

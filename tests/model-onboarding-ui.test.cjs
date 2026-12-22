@@ -65,3 +65,8 @@ test('model onboarding reports incomplete, unsaved, and tested profile states', 
   assert.match(styles, /model-connection-status\.incomplete/);
   assert.match(styles, /model-connection-status\.dirty/);
 });
+
+test('model onboarding blocks connection tests for unsaved profile edits', () => {
+  assert.match(app, /state\.modelConnection\[name\]\?\.state === 'dirty'/);
+  assert.match(app, /save this profile before testing again/);
+});
