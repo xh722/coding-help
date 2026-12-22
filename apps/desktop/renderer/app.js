@@ -453,6 +453,32 @@
   function renderPrivacyStatus(status) { if (!status) return; renderShellStatus(status); const summary = $('privacy-data-summary'); if (!summary) return; const inventory = status.dataInventory || {}; $('privacy-sessions-count').textContent = String(inventory.sessions || 0); $('privacy-knowledge-count').textContent = String(inventory.knowledgeDocuments || 0); $('privacy-career-count').textContent = String((inventory.applications || 0) + (inventory.offers || 0)); $('privacy-model-status').textContent = inventory.modelConfigured ? (inventory.apiKeyStored ? 'API saved' : 'Endpoint saved') : 'Local only'; $('privacy-data-flow').textContent = status.remoteDataDescription || (status.remoteDataFlow === 'model-on-demand' ? 'Remote model is configured; data leaves this device only when you use a model-backed feature.' : 'No remote model is configured; interview data stays on this device unless you export it.'); }
   async function refreshAudio() { renderAudio(await call('audio.get-status')); }
   async function refreshCapabilities() { const result = await call('capabilities.get'); renderCapabilities(result?.report || result); }
+  function safeCapabilityReport(report) {
+    const pick = (value, keys) => Object.fromEntries(keys.filter((key) => value && Object.hasOwn(value, key)).map((key) => [key, value[key]]));
+    return {
+      version: $('version')?.textContent || 'unknown',
+      generatedAt: new Date().toISOString(),
+      capabilities: {
+        ok: report?.ok === true,
+        code: report?.code || 'CAPABILITIES_UNKNOWN',
+        summary: report?.summary || {},
+        checks: report?.checks || {},
+        configuration: {
+          asr: pick(report?.configuration?.asr, ['mode', 'model', 'service']),
+          transcription: pick(report?.configuration?.transcription, ['mode', 'remote', 'endpointConfigured', 'modelConfigured', 'profile']),
+          interviewAssistant: pick(report?.configuration?.interviewAssistant, ['mode', 'endpointConfigured', 'modelConfigured', 'profile']),
+          codingAssistant: pick(report?.configuration?.codingAssistant, ['mode', 'endpointConfigured', 'modelConfigured', 'alternateModels', 'profile']),
+        },
+      },
+    };
+  }
+  async function copyCapabilityReport() {
+    const status = $('capabilities-copy-status');
+    if (!state.capabilities) await refreshCapabilities();
+    if (!state.capabilities) { if (status) status.textContent = 'No diagnostics available.'; return; }
+    const copied = await copyText(JSON.stringify(safeCapabilityReport(state.capabilities), null, 2));
+    if (status) status.textContent = copied ? 'Safe diagnostic report copied.' : 'Clipboard unavailable; select the report from the diagnostics panel manually.';
+  }
   function renderUpdate(result) { state.update = result || null; const badge = $('update-badge'); const status = $('update-status'); const details = $('update-details'); const download = $('update-download'); if (!result) { badge.textContent = 'Unavailable'; badge.className = 'badge'; status.textContent = 'Update information is unavailable. Check your connection and try again.'; details.hidden = true; download.disabled = true; download.dataset.url = ''; return; } const available = result.status === 'update-available'; const development = result.status === 'newer-than-release'; badge.textContent = available ? 'Update available' : development ? 'Development build' : 'Up to date'; badge.className = `badge${available ? ' paused' : ' active'}`; status.textContent = available ? `Version ${result.latestVersion} is available (you are on ${result.currentVersion}). Nothing is installed automatically.` : development ? `You are running ${result.currentVersion}, which is newer than the latest published release (${result.latestVersion}).` : `You are using ${result.currentVersion}. The latest stable release is ${result.latestVersion}.`; details.hidden = !available; $('update-release-name').textContent = result.name || `Version ${result.latestVersion}`; $('update-release-notes').textContent = result.notes || 'No release notes were provided.'; download.disabled = !available || !result.asset?.url; download.dataset.url = result.asset?.url || ''; download.textContent = result.asset?.name?.endsWith('.deb') ? 'Download Debian package' : result.asset?.name?.endsWith('.exe') ? 'Download Windows installer' : 'Download update'; }
   async function checkForUpdates() { const button = $('update-check'); button.disabled = true; $('update-status').textContent = 'Checking the official Release…'; const result = await call('update.check', {}, { silent: true }); renderUpdate(result); button.disabled = false; }
   async function copyAsrCommand() { const command = $('asr-copy-command')?.dataset.command; if (!command) return; let copied = false; try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(command); copied = true; } } catch {} if (!copied) { const textarea = document.createElement('textarea'); textarea.value = command; textarea.setAttribute('readonly', ''); textarea.style.position = 'fixed'; textarea.style.opacity = '0'; document.body.append(textarea); textarea.select(); try { copied = document.execCommand('copy'); } catch {} textarea.remove(); } $('asr-copy-status').textContent = copied ? 'Startup command copied.' : 'Clipboard is unavailable; select the command below to copy it manually.'; $('asr-command').hidden = false; }
@@ -549,6 +575,7 @@
   $('history-backup').addEventListener('click', async () => { const backup = await call('session.export'); if (!backup) return; const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `interviewcoder-session-backup-${backup.exportedAt?.slice(0, 10) || 'local'}.json`; link.click(); URL.revokeObjectURL(link.href); });
   $('history-import').addEventListener('click', async () => { const result = await call('session.import'); if (result?.ok) { state.selectedHistoryId = null; await refreshHistory(); error(''); } });
   $('history-delete').addEventListener('click', async () => { if (!state.selectedHistoryId || !confirm('Delete this saved session?')) return; const result = await call('session.delete', { id: state.selectedHistoryId }); if (result) { state.selectedHistoryId = null; await refreshHistory(); } });
+  $('capabilities-copy').addEventListener('click', copyCapabilityReport);
   $('capability-refresh').addEventListener('click', refreshCapability);
   $('update-check').addEventListener('click', checkForUpdates);
   $('update-download').addEventListener('click', async () => { const button = $('update-download'); const url = button.dataset.url; if (!url) return; button.disabled = true; const result = await call('update.open-download', { url }); if (result) $('update-status').textContent = 'The official download page was opened in your browser.'; button.disabled = false; });

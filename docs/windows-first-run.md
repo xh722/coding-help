@@ -82,4 +82,4 @@ Write-Host "Verified $name"
 
 ### 需要提交问题信息
 
-请提供应用版本、Windows 版本、安装器或 portable ZIP、复现步骤、Dashboard 中的静态错误提示和是否通过 `SHA256SUMS` 校验。不要提交 API key、会话备份、屏幕截图、音频或包含真实凭据的日志。
+请先在 `DIAGNOSTICS / Local capabilities` 点击 `Copy safe report`，再提供应用版本、Windows 版本、安装器或 portable ZIP、复现步骤和是否通过 `SHA256SUMS` 校验。该报告只包含状态码、能力摘要和脱敏配置；不要提交 API key、会话备份、屏幕截图、音频或包含真实凭据的日志。
