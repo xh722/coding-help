@@ -48,7 +48,7 @@ node tools/release-assets.cjs dist/release --write-checksums
 node tools/release-assets.cjs dist/release --verify-checksums
 ```
 
-安装目录只放程序文件；模型 endpoint、API key 和会话数据仍保存在当前 Windows 用户的 Electron `userData` 目录，卸载程序不会把这些用户数据上传到网络。首次启动会自动进入本地模式，不需要先填账号；如主动退出，可点击 `Continue in local mode` 恢复。然后在 `MODEL API / Connect your model profiles` 卡片分别填写 Interview coach、Coding answer、Transcription/OCR 三个 Profile 的 endpoint、API key 和模型名，协议默认使用 `Auto detect`；每个 Profile 都可单独点击 `Test connection`，Interview Profile 还可用 `Use Interview profile for all` 复用 endpoint、模型名和协议，全部填好后点击 `Save model profiles`。连接测试不写入设置文件；API key 留空时，应用只会在主进程内复用对应 Profile 已保存的 key，不会回填到页面。当前文本回答支持 OpenAI Chat、OpenAI Responses 和 Anthropic Messages；远程音频转写仍只支持 OpenAI-compatible Chat 路径。旧版单模型配置会自动映射到三个 Profile，Coding comparison alternates 只归属于 Coding Profile。
+安装目录只放程序文件；模型 endpoint、API key 和会话数据仍保存在当前 Windows 用户的 Electron `userData` 目录，卸载程序不会把这些用户数据上传到网络。首次启动会自动进入本地模式，不需要先填账号；如主动退出，可点击 `Continue in local mode` 恢复。然后在 `MODEL API / Connect your model profiles` 卡片优先填写 Interview coach 和 Coding answer Profile 的 endpoint、API key 和模型名；只有需要远程语音转写时才填写 Transcription/OCR Profile，协议默认使用 `Auto detect`；每个 Profile 都可单独点击 `Test connection`，Interview Profile 还可用 `Use Interview profile for all` 复用 endpoint、模型名和协议，核心 Profile 填好后点击 `Save model profiles`。连接测试不写入设置文件；API key 留空时，应用只会在主进程内复用对应 Profile 已保存的 key，不会回填到页面。当前文本回答支持 OpenAI Chat、OpenAI Responses 和 Anthropic Messages；远程音频转写仍只支持 OpenAI-compatible Chat 路径。旧版单模型配置会自动映射到三个 Profile，Coding comparison alternates 只归属于 Coding Profile。
 
 屏幕采集支持多显示器。Dashboard 的 `Screen` 下拉框会列出已枚举的屏幕，截图、全屏 OCR、Focused OCR 和拖拽选区都会使用当前选择；屏幕坐标以所选屏幕左上角为原点。重新插拔显示器后点击 `Refresh screens`，不要继续使用已消失的屏幕 ID。
 

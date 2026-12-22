@@ -47,3 +47,10 @@ test('first-run setup explains local continuation and readiness checklist', () =
   assert.match(app, /setup-guide-list/);
   assert.match(styles, /setup-guide/);
 });
+
+test('setup guide distinguishes the core model profiles before declaring readiness', () => {
+  assert.match(app, /const profiles = state\.modelSettings\?\.profiles \|\| \{\}/);
+  assert.match(app, /configuredProfiles/);
+  assert.match(app, /Interview \+ Coding/);
+  assert.match(app, /Transcription is optional/);
+});
