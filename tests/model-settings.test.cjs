@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createModelSettingsStore, normalizeModelSettings, publicModelSettings } = require('../packages/core/model-settings.cjs');
+const { createModelSettingsStore, modelProfileFingerprint, normalizeModelSettings, publicModelSettings } = require('../packages/core/model-settings.cjs');
 
 function fakeFs() {
   const files = new Map();
@@ -138,4 +138,53 @@ test('model settings store reads version one flat documents and writes version t
   store.write(store.read());
   assert.equal(JSON.parse(fs.files.get('/tmp/model-settings.json')).version, 2);
   assert.equal(JSON.parse(fs.files.get('/tmp/model-settings.json')).settings.profiles.interview.model, 'legacy');
+});
+
+test('model connection status is persisted without exposing credentials and invalidates after profile changes', () => {
+  const settings = normalizeModelSettings({
+    profiles: {
+      interview: {
+        endpoint: 'https://coach.example/v1',
+        apiKey: 'secret-key',
+        model: 'coach',
+        connection: {
+          state: 'success',
+          testedAt: '2026-12-22T08:00:00.000Z',
+          protocol: 'openai-chat',
+          latencyMs: 123,
+          code: 'MODEL_CONNECTION_OK',
+          fingerprint: modelProfileFingerprint({ endpoint: 'https://coach.example/v1', apiKey: 'secret-key', model: 'coach', protocol: 'auto' }),
+        },
+      },
+    },
+  });
+  const publicSettings = publicModelSettings(settings);
+  assert.deepEqual(publicSettings.profiles.interview.connection, {
+    state: 'success',
+    testedAt: '2026-12-22T08:00:00.000Z',
+    protocol: 'openai-chat',
+    latencyMs: 123,
+    code: 'MODEL_CONNECTION_OK',
+  });
+  assert.doesNotMatch(JSON.stringify(publicSettings), /secret-key/);
+
+  const changed = normalizeModelSettings({
+    profiles: {
+      interview: {
+        ...settings.profiles.interview,
+        model: 'new-coach',
+      },
+    },
+  });
+  assert.equal(publicModelSettings(changed).profiles.interview.connection, undefined);
+
+  const changedKey = normalizeModelSettings({
+    profiles: {
+      interview: {
+        ...settings.profiles.interview,
+        apiKey: 'rotated-secret',
+      },
+    },
+  });
+  assert.equal(publicModelSettings(changedKey).profiles.interview.connection, undefined);
 });

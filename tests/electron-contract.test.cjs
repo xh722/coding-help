@@ -477,6 +477,39 @@ test('main tests only the selected profile and preserves unrelated saved keys', 
   assert.doesNotMatch(JSON.stringify(result), /coach-secret|coding-secret|speech-secret/);
 });
 
+test('main persists a successful model test for the matching saved profile', async (t) => {
+  const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
+  let stored = {
+    profiles: {
+      interview: { endpoint: 'https://coach.example/v1', apiKey: 'coach-secret', model: 'coach' },
+      coding: { endpoint: 'https://coder.example/v1', apiKey: 'coding-secret', model: 'coder' },
+      transcription: { endpoint: 'https://speech.example/v1', apiKey: 'speech-secret', model: 'speech' },
+    },
+  };
+  const settingsStore = { read: () => stored, write: (value) => { stored = value; return value; } };
+  const deps = createAppDependencies({
+    modelSettingsStore: settingsStore,
+    clock: () => 1766390400000,
+    modelProviderFetch: async () => new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200 }),
+  });
+  t.after(() => deps.shutdown());
+
+  const result = await deps.router.dispatch('settings.test-model', { profile: 'coding', endpoint: 'https://coder.example/v1', apiKey: '', model: 'coder', protocol: 'auto' }, { source: 'renderer', windowId: 1 });
+  assert.equal(result.ok, true);
+  assert.equal(result.connection.state, 'success');
+  assert.equal(result.connection.testedAt, '2025-12-22T08:00:00.000Z');
+  assert.equal(stored.profiles.coding.connection.state, 'success');
+  assert.equal(stored.profiles.coding.connection.fingerprint.length, 64);
+  assert.doesNotMatch(JSON.stringify(result), /coding-secret|coach-secret|speech-secret/);
+
+  const reloaded = createAppDependencies({ modelSettingsStore: settingsStore });
+  t.after(() => reloaded.shutdown());
+  const settings = await reloaded.router.dispatch('settings.get-model', {}, { source: 'renderer', windowId: 1 });
+  assert.equal(settings.profiles.coding.connection.state, 'success');
+  assert.equal(settings.profiles.coding.connection.protocol, 'openai-chat');
+  assert.doesNotMatch(JSON.stringify(settings), /coding-secret|coach-secret|speech-secret/);
+});
+
 test('main runs configured alternate Coding models in parallel and broadcasts a redacted comparison', async (t) => {
   const { createAppDependencies } = require('../apps/desktop/main/index.cjs');
   const events = [];

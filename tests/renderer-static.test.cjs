@@ -42,8 +42,10 @@ test('dashboard renderer uses only the narrow local bridge', () => {
   assert.match(read('index.html'), /id="privacy-check"/);
   assert.match(read('index.html'), /id="update-check"/);
   assert.match(read('index.html'), /id="update-download"/);
+  assert.match(read('index.html'), /id="update-download-portable"/);
   assert.match(app, /update\.check/);
   assert.match(app, /update\.open-download/);
+  assert.match(app, /portableAsset/);
   assert.match(app, /privacy\.clear-local-data/);
   assert.match(app, /privacy-data-summary/);
   assert.match(read('index.html'), /value="local-dev@example\.com"/);

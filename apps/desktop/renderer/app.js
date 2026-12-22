@@ -44,12 +44,14 @@
     }
     if (connection?.state === 'success') {
       status.classList.add('success');
-      status.textContent = `Connection succeeded · ${connection.protocol || 'model provider'}${Number.isFinite(connection.latencyMs) ? ` · ${connection.latencyMs} ms` : ''}.`;
+      const testedAt = Number.isFinite(Date.parse(connection.testedAt || '')) ? ` · last tested ${new Date(connection.testedAt).toLocaleString()}` : '';
+      status.textContent = `Connection succeeded · ${connection.protocol || 'model provider'}${Number.isFinite(connection.latencyMs) ? ` · ${connection.latencyMs} ms` : ''}${testedAt}.`;
       return;
     }
     if (connection?.state === 'failure') {
       status.classList.add('failure');
-      status.textContent = connection.message || 'Model connection failed.';
+      const testedAt = Number.isFinite(Date.parse(connection.testedAt || '')) ? ` · last tested ${new Date(connection.testedAt).toLocaleString()}` : '';
+      status.textContent = connection.message || `Connection failed${connection.code ? ` · ${connection.code}` : ''}${testedAt}.`;
       return;
     }
     if (connection?.state === 'dirty') {
@@ -62,7 +64,7 @@
       status.textContent = `${readiness.label} — ${readiness.detail}`;
       return;
     }
-    status.textContent = profile.configured ? 'Saved configuration not tested in this session.' : readiness.detail;
+    status.textContent = profile.configured ? 'Saved configuration has not been tested yet.' : readiness.detail;
   }
   function renderModelProfile(settings, name) {
     const profile = publicProfile(settings, name);
@@ -76,7 +78,7 @@
   }
   function renderModelSettings(settings) {
     state.modelSettings = settings || { endpoint: '', model: '', protocol: 'auto', configured: false, hasApiKey: false, alternates: [], profiles: {} };
-    state.modelConnection = { interview: null, coding: null, transcription: null };
+    state.modelConnection = Object.fromEntries(['interview', 'coding', 'transcription'].map((name) => [name, publicProfile(state.modelSettings, name).connection || null]));
     for (const name of ['interview', 'coding', 'transcription']) renderModelProfile(state.modelSettings, name);
     renderAlternateProfiles(publicProfile(state.modelSettings, 'coding').alternates || state.modelSettings.alternates || []);
     const profiles = state.modelSettings.profiles || {};
@@ -479,7 +481,7 @@
     const copied = await copyText(JSON.stringify(safeCapabilityReport(state.capabilities), null, 2));
     if (status) status.textContent = copied ? 'Safe diagnostic report copied.' : 'Clipboard unavailable; select the report from the diagnostics panel manually.';
   }
-  function renderUpdate(result) { state.update = result || null; const badge = $('update-badge'); const status = $('update-status'); const details = $('update-details'); const download = $('update-download'); if (!result) { badge.textContent = 'Unavailable'; badge.className = 'badge'; status.textContent = 'Update information is unavailable. Check your connection and try again.'; details.hidden = true; download.disabled = true; download.dataset.url = ''; return; } const available = result.status === 'update-available'; const development = result.status === 'newer-than-release'; badge.textContent = available ? 'Update available' : development ? 'Development build' : 'Up to date'; badge.className = `badge${available ? ' paused' : ' active'}`; status.textContent = available ? `Version ${result.latestVersion} is available (you are on ${result.currentVersion}). Nothing is installed automatically.` : development ? `You are running ${result.currentVersion}, which is newer than the latest published release (${result.latestVersion}).` : `You are using ${result.currentVersion}. The latest stable release is ${result.latestVersion}.`; details.hidden = !available; $('update-release-name').textContent = result.name || `Version ${result.latestVersion}`; $('update-release-notes').textContent = result.notes || 'No release notes were provided.'; download.disabled = !available || !result.asset?.url; download.dataset.url = result.asset?.url || ''; download.textContent = result.asset?.name?.endsWith('.deb') ? 'Download Debian package' : result.asset?.name?.endsWith('.exe') ? 'Download Windows installer' : 'Download update'; }
+  function renderUpdate(result) { state.update = result || null; const badge = $('update-badge'); const status = $('update-status'); const details = $('update-details'); const download = $('update-download'); const portable = $('update-download-portable'); if (!result) { badge.textContent = 'Unavailable'; badge.className = 'badge'; status.textContent = 'Update information is unavailable. Check your connection and try again.'; details.hidden = true; download.disabled = true; download.dataset.url = ''; portable.disabled = true; portable.hidden = true; portable.dataset.url = ''; return; } const available = result.status === 'update-available'; const development = result.status === 'newer-than-release'; badge.textContent = available ? 'Update available' : development ? 'Development build' : 'Up to date'; badge.className = `badge${available ? ' paused' : ' active'}`; status.textContent = available ? `Version ${result.latestVersion} is available (you are on ${result.currentVersion}). Nothing is installed automatically.` : development ? `You are running ${result.currentVersion}, which is newer than the latest published release (${result.latestVersion}).` : `You are using ${result.currentVersion}. The latest stable release is ${result.latestVersion}.`; details.hidden = !available; $('update-release-name').textContent = result.name || `Version ${result.latestVersion}`; $('update-release-notes').textContent = result.notes || 'No release notes were provided.'; download.disabled = !available || !result.asset?.url; download.dataset.url = result.asset?.url || ''; download.textContent = result.asset?.name?.endsWith('.deb') ? 'Download Debian package' : result.asset?.name?.endsWith('.exe') ? 'Download Windows installer' : 'Download update'; portable.disabled = !available || !result.portableAsset?.url; portable.hidden = !available || !result.portableAsset?.url; portable.dataset.url = result.portableAsset?.url || ''; portable.textContent = 'Download Windows portable'; }
   async function checkForUpdates() { const button = $('update-check'); button.disabled = true; $('update-status').textContent = 'Checking the official Release…'; const result = await call('update.check', {}, { silent: true }); renderUpdate(result); button.disabled = false; }
   async function copyAsrCommand() { const command = $('asr-copy-command')?.dataset.command; if (!command) return; let copied = false; try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(command); copied = true; } } catch {} if (!copied) { const textarea = document.createElement('textarea'); textarea.value = command; textarea.setAttribute('readonly', ''); textarea.style.position = 'fixed'; textarea.style.opacity = '0'; document.body.append(textarea); textarea.select(); try { copied = document.execCommand('copy'); } catch {} textarea.remove(); } $('asr-copy-status').textContent = copied ? 'Startup command copied.' : 'Clipboard is unavailable; select the command below to copy it manually.'; $('asr-command').hidden = false; }
   let autoLocalAuthEnabled = true;
@@ -534,7 +536,8 @@
     try {
       const result = await window.localRebuild.invoke('settings.test-model', { profile: name, ...profile });
       if (result?.ok === false) throw new Error(result.error?.message || 'Model connection failed.');
-      state.modelConnection[name] = { state: 'success', protocol: result.protocol, latencyMs: result.latencyMs };
+      if (result.connection) state.modelConnection[name] = result.connection;
+      else state.modelConnection[name] = { state: 'success', protocol: result.protocol, latencyMs: result.latencyMs };
       renderModelConnectionStatus(name, profile);
       error('');
     } catch (cause) {
@@ -578,7 +581,7 @@
   $('capabilities-copy').addEventListener('click', copyCapabilityReport);
   $('capability-refresh').addEventListener('click', refreshCapability);
   $('update-check').addEventListener('click', checkForUpdates);
-  $('update-download').addEventListener('click', async () => { const button = $('update-download'); const url = button.dataset.url; if (!url) return; button.disabled = true; const result = await call('update.open-download', { url }); if (result) $('update-status').textContent = 'The official download page was opened in your browser.'; button.disabled = false; });
+  for (const id of ['update-download', 'update-download-portable']) $(id).addEventListener('click', async () => { const button = $(id); const url = button.dataset.url; if (!url) return; button.disabled = true; const result = await call('update.open-download', { url }); if (result) $('update-status').textContent = 'The official download page was opened in your browser.'; button.disabled = false; });
   $('privacy-check').addEventListener('click', async () => { const button = $('privacy-check'); button.disabled = true; const status = await call('privacy.get-status'); if (status) { renderPrivacyStatus(status); $('privacy-clear-status').textContent = 'Privacy status refreshed.'; } button.disabled = false; });
   $('privacy-clear-local-data').addEventListener('click', async () => { if (!confirm('Clear saved sessions, knowledge, career data, model settings and login credentials? Shared stealth and tray preferences will remain.')) return; const button = $('privacy-clear-local-data'); button.disabled = true; $('privacy-clear-status').textContent = 'Clearing local data…'; const result = await call('privacy.clear-local-data', { scope: 'all' }); if (result) { $('privacy-clear-status').textContent = 'Local data cleared. Privacy preferences were kept.'; await refresh(); } button.disabled = false; });
   $('resume-form').addEventListener('submit', async (event) => { event.preventDefault(); const button = $('resume-optimize'); button.disabled = true; $('resume-status').textContent = 'Analyzing locally…'; const result = await call('resume.optimize', { text: $('resume-text').value, targetRole: $('resume-role').value }); if (result?.ok) { $('resume-score').textContent = `${result.score}/100`; $('resume-score').className = `badge${result.score >= 70 ? ' active' : ''}`; $('resume-status').textContent = `${result.bulletCount} bullets · ${result.metricsCount} metrics · ${result.detectedKeywords?.length || 0} keywords detected`; for (const [id, values, empty] of [['resume-suggestions', result.suggestions, 'No suggestions.'], ['resume-rewrite-plan', result.rewritePlan, 'No rewrite plan.']]) { const list = $(id); list.replaceChildren(); for (const value of Array.isArray(values) ? values : []) { const item = document.createElement('li'); item.textContent = value; list.append(item); } if (!list.children.length) { const item = document.createElement('li'); item.className = 'empty'; item.textContent = empty; list.append(item); } } } button.disabled = false; });

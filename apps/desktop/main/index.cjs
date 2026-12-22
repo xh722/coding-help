@@ -24,7 +24,7 @@ const { createHttpInterviewAssistant } = require('../../../packages/providers/in
 const { createCodingAssistantProvider } = require('../../../packages/providers/coding-assistant.cjs');
 const { createHttpCodingAssistant } = require('../../../packages/providers/coding-assistant-http.cjs');
 const { createModelProvider, resolveModelEndpoint } = require('../../../packages/providers/model-provider.cjs');
-const { createModelSettingsStore, normalizeModelSettings, publicModelSettings } = require('../../../packages/core/model-settings.cjs');
+const { createModelSettingsStore, modelProfileFingerprint, normalizeModelSettings, publicModelSettings } = require('../../../packages/core/model-settings.cjs');
 const { DEFAULT_DESKTOP_SHELL_SETTINGS, createDesktopShellSettingsStore, normalizeDesktopShellSettings } = require('../../../packages/core/desktop-shell.cjs');
 const { createLocalApi } = require('../../../services/local-api/server.cjs');
 const { parseBackupDocument } = require('../../../packages/core/backup.cjs');
@@ -1112,6 +1112,7 @@ function createAppDependencies(options = {}) {
       model: incoming.model === undefined ? current.model : incoming.model,
       protocol: incoming.protocol === undefined ? current.protocol : incoming.protocol,
     };
+    if (current.connection && modelProfileFingerprint(next) === modelProfileFingerprint(current)) next.connection = current.connection;
     if (includeAlternates) {
       const alternates = incoming.alternates === undefined ? (current.alternates || []) : incoming.alternates;
       next.alternates = Array.isArray(alternates) ? alternates.map((profile, index) => ({
@@ -1138,6 +1139,29 @@ function createAppDependencies(options = {}) {
     }
     return normalizeModelSettings({ profiles: nextProfiles });
   }
+  function modelConnectionRecord(profile, result) {
+    return {
+      state: result?.ok === true ? 'success' : 'failure',
+      testedAt: new Date(clock()).toISOString(),
+      protocol: result?.protocol || profile.protocol || 'auto',
+      ...(Number.isSafeInteger(result?.latencyMs) && result.latencyMs >= 0 ? { latencyMs: result.latencyMs } : {}),
+      code: result?.code || (result?.ok === true ? 'MODEL_CONNECTION_OK' : 'MODEL_CONNECTION_FAILED'),
+      fingerprint: modelProfileFingerprint(profile),
+    };
+  }
+  function persistModelConnection(profileName, profile, result) {
+    if (!savedModelSettings || !modelSettingsStore?.write) return null;
+    const savedProfile = savedModelSettings.profiles?.[profileName];
+    if (!savedProfile || modelProfileFingerprint(savedProfile) !== modelProfileFingerprint(profile)) return null;
+    const next = normalizeModelSettings({ profiles: {
+      ...savedModelSettings.profiles,
+      [profileName]: { ...savedProfile, connection: modelConnectionRecord(profile, result) },
+    } });
+    const written = modelSettingsStore.write(next);
+    savedModelSettings = written ? normalizeModelSettings(written) : next;
+    rebuildModelProviders();
+    return publicModelSettings(savedModelSettings).profiles?.[profileName]?.connection || null;
+  }
   const handlers = {
     'auth.login': ({ email, password }) => auth.login(email, password),
     'auth.continue-local': () => auth.login('local-dev@example.com', 'local-dev-password'),
@@ -1153,7 +1177,8 @@ function createAppDependencies(options = {}) {
         const settings = modelSettingsFromPayload(payload, current).profiles[profileName];
         const provider = createModelProvider({ ...settings, fetchImpl: options.modelProviderFetch || globalThis.fetch });
         const result = await provider.testConnection();
-        if (result.ok) return result;
+        const connection = persistModelConnection(profileName, settings, result);
+        if (result.ok) return { ...result, ...(connection ? { connection } : {}) };
         return { ok: false, error: { code: result.code, message: result.message } };
       } catch (error) {
         return { ok: false, error: { code: 'INVALID_MODEL_SETTINGS', message: error?.message || 'Model settings are invalid.' } };
