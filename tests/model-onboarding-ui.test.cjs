@@ -54,3 +54,14 @@ test('setup guide distinguishes the core model profiles before declaring readine
   assert.match(app, /Interview \+ Coding/);
   assert.match(app, /Transcription is optional/);
 });
+
+test('model onboarding reports incomplete, unsaved, and tested profile states', () => {
+  assert.match(app, /function modelProfileReadiness\(profile\)/);
+  assert.match(app, /Add an API endpoint/);
+  assert.match(app, /Add a model name/);
+  assert.match(app, /modelConnection/);
+  assert.match(app, /Unsaved changes — save this profile before testing again/);
+  assert.match(app, /state\.modelConnection\[name\] = \{ state: 'success'/);
+  assert.match(styles, /model-connection-status\.incomplete/);
+  assert.match(styles, /model-connection-status\.dirty/);
+});

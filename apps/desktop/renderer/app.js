@@ -4,7 +4,7 @@
   const microphone = window.createMicrophoneCapture({ bridge, mediaDevices: navigator.mediaDevices, AudioContextClass: window.AudioContext, AudioWorkletNodeClass: window.AudioWorkletNode, workletUrl: './pcm-worklet.js' });
   const systemAudio = window.createSystemAudioCapture({ bridge, mediaDevices: navigator.mediaDevices, AudioContextClass: window.AudioContext, AudioWorkletNodeClass: window.AudioWorkletNode, workletUrl: './pcm-worklet.js' });
   const $ = (id) => document.getElementById(id);
-  const state = { auth: null, session: null, history: [], selectedHistoryId: null, overlayVisible: false, capabilities: null, capabilityDashboard: null, modelSettings: null, shellStatus: null, update: null, displays: [], ocrWatch: { running: false, intervalMs: 3000 }, codingInput: { text: '', language: '' }, latestCodingAnswer: null, codingComparison: [], career: { applications: [], offers: [] }, knowledge: { documents: [], settings: { enabled: true } } };
+  const state = { auth: null, session: null, history: [], selectedHistoryId: null, overlayVisible: false, capabilities: null, capabilityDashboard: null, modelSettings: null, modelConnection: { interview: null, coding: null, transcription: null }, shellStatus: null, update: null, displays: [], ocrWatch: { running: false, intervalMs: 3000 }, codingInput: { text: '', language: '' }, latestCodingAnswer: null, codingComparison: [], career: { applications: [], offers: [] }, knowledge: { documents: [], settings: { enabled: true } } };
   let suggestionStreamItem = null;
   const transcriptTimeline = window.createTranscriptTimeline();
   const error = (message) => { const box = $('error'); box.textContent = message; box.hidden = !message; };
@@ -14,16 +14,83 @@
   };
   const createEventItem = (text, timestamp) => { const item = document.createElement('li'); item.textContent = text; if (timestamp) { const time = document.createElement('time'); time.textContent = new Date(timestamp).toLocaleTimeString(); item.append(time); } return item; };
   const addEvent = (list, text, timestamp) => { const empty = list.querySelector('.empty'); if (empty) empty.remove(); list.prepend(createEventItem(text, timestamp)); };
+  function modelProfileReadiness(profile) {
+    const endpoint = typeof profile?.endpoint === 'string' ? profile.endpoint.trim() : '';
+    const model = typeof profile?.model === 'string' ? profile.model.trim() : '';
+    if (!endpoint && !model) return { ready: false, label: 'Not configured', detail: 'Add an API endpoint and model name.' };
+    if (!endpoint) return { ready: false, label: 'Incomplete', detail: 'Add an API endpoint.' };
+    if (!model) return { ready: false, label: 'Incomplete', detail: 'Add a model name.' };
+    return { ready: true, label: 'Ready to test', detail: profile?.hasApiKey ? 'Endpoint and model are set; the saved API key stays local.' : 'Endpoint and model are set; an API key is optional for providers that allow anonymous access.' };
+  }
+  function profileIsComplete(profile) { return modelProfileReadiness(profile).ready; }
   function renderTranscript() { const list = $('transcript'); list.replaceChildren(); const entries = transcriptTimeline.snapshot(); if (!entries.length) { const empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = 'No transcript events yet.'; list.append(empty); return; } for (const entry of entries) { const item = createEventItem(entry.text, entry.timestamp); item.dataset.transcriptKind = entry.kind; if (entry.kind === 'partial') item.classList.add('transcript-partial'); list.append(item); } }
-  function renderSetupGuide() { const list = $('setup-guide-list'); const status = $('setup-guide-status'); if (!list || !status) return; const signedIn = Boolean(state.auth); const profiles = state.modelSettings?.profiles || {}; const configuredProfiles = ['interview', 'coding', 'transcription'].filter((name) => Boolean(profiles[name]?.configured)); const coreModelReady = ['interview', 'coding'].every((name) => Boolean(profiles[name]?.configured)); const modelConfigured = configuredProfiles.length > 0 || Boolean(state.modelSettings?.configured); const configuredLabel = configuredProfiles.map((name) => `${name[0].toUpperCase()}${name.slice(1)}`).join(', '); const modelDetail = coreModelReady ? (profiles.transcription?.configured ? 'Interview, Coding and Transcription profiles are configured.' : 'Interview + Coding are configured. Transcription is optional.') : modelConfigured ? `Configured profiles: ${configuredLabel}. Add Interview + Coding before remote answers are fully ready.` : 'Optional: save endpoint, model name and API key when you want remote answers.'; const steps = [{ done: signedIn, title: 'Enter the local workspace', detail: signedIn ? 'Local mode is active; session history and practice tools are available.' : 'Click Continue in local mode, or sign in manually if you have another auth transport.' }, { done: coreModelReady, title: 'Connect your model API (Interview + Coding)', detail: modelDetail }, { done: signedIn, title: 'Start practicing', detail: signedIn ? 'Ask the Interview coach, start audio, or run screen OCR.' : 'After entering the workspace, use the manual coach without starting audio.' }]; list.replaceChildren(); for (const step of steps) { const item = document.createElement('li'); item.className = `setup-step${step.done ? ' done' : ''}`; const marker = document.createElement('span'); marker.className = 'setup-step-marker'; marker.textContent = step.done ? '✓' : '○'; const content = document.createElement('span'); const title = document.createElement('strong'); title.textContent = step.title; const detail = document.createElement('small'); detail.textContent = step.detail; content.append(title, detail); item.append(marker, content); list.append(item); } status.textContent = signedIn && coreModelReady ? (profiles.transcription?.configured ? 'Ready: local workspace and all model profiles are configured.' : 'Ready: local workspace and core model profiles are configured. Transcription is optional.') : signedIn && modelConfigured ? 'Local practice is ready; finish Interview + Coding model profiles for remote answers.' : signedIn ? 'Local practice is ready; add an Interview + Coding model API when you want remote answers.' : 'Continue in local mode first, then optionally connect a model API.'; }
+  function renderSetupGuide() { const list = $('setup-guide-list'); const status = $('setup-guide-status'); if (!list || !status) return; const signedIn = Boolean(state.auth); const profiles = state.modelSettings?.profiles || {}; const configuredProfiles = ['interview', 'coding', 'transcription'].filter((name) => Boolean(profiles[name]?.configured)); const coreModelReady = ['interview', 'coding'].every((name) => profileIsComplete(profiles[name])); const modelConfigured = configuredProfiles.length > 0 || Boolean(state.modelSettings?.configured); const configuredLabel = configuredProfiles.map((name) => `${name[0].toUpperCase()}${name.slice(1)}`).join(', '); const modelDetail = coreModelReady ? (profiles.transcription?.configured ? 'Interview, Coding and Transcription profiles are configured.' : 'Interview + Coding are configured. Transcription is optional.') : modelConfigured ? `Configured profiles: ${configuredLabel}. Add Interview + Coding before remote answers are fully ready.` : 'Optional: save endpoint, model name and API key when you want remote answers.'; const steps = [{ done: signedIn, title: 'Enter the local workspace', detail: signedIn ? 'Local mode is active; session history and practice tools are available.' : 'Click Continue in local mode, or sign in manually if you have another auth transport.' }, { done: coreModelReady, title: 'Connect your model API (Interview + Coding)', detail: modelDetail }, { done: signedIn, title: 'Start practicing', detail: signedIn ? 'Ask the Interview coach, start audio, or run screen OCR.' : 'After entering the workspace, use the manual coach without starting audio.' }]; list.replaceChildren(); for (const step of steps) { const item = document.createElement('li'); item.className = `setup-step${step.done ? ' done' : ''}`; const marker = document.createElement('span'); marker.className = 'setup-step-marker'; marker.textContent = step.done ? '✓' : '○'; const content = document.createElement('span'); const title = document.createElement('strong'); title.textContent = step.title; const detail = document.createElement('small'); detail.textContent = step.detail; content.append(title, detail); item.append(marker, content); list.append(item); } status.textContent = signedIn && coreModelReady ? (profiles.transcription?.configured ? 'Ready: local workspace and all model profiles are configured.' : 'Ready: local workspace and core model profiles are configured. Transcription is optional.') : signedIn && modelConfigured ? 'Local practice is ready; finish Interview + Coding model profiles for remote answers.' : signedIn ? 'Local practice is ready; add an Interview + Coding model API when you want remote answers.' : 'Continue in local mode first, then optionally connect a model API.'; }
   function readAlternateProfiles() { return [...document.querySelectorAll('.model-alternate')].map((row) => ({ endpoint: row.querySelector('[data-field="endpoint"]').value.trim(), apiKey: row.querySelector('[data-field="apiKey"]').value, model: row.querySelector('[data-field="model"]').value.trim(), protocol: row.querySelector('[data-field="protocol"]').value })).filter((profile) => profile.endpoint || profile.apiKey || profile.model); }
   function renderAlternateProfiles(profiles = []) { const container = $('model-alternates'); if (!container) return; container.replaceChildren(); for (const [index, profile] of profiles.slice(0, 3).entries()) { const row = document.createElement('div'); row.className = 'model-alternate'; const heading = document.createElement('div'); heading.className = 'model-alternate-heading'; const title = document.createElement('strong'); title.textContent = `Comparison model ${index + 1}`; const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary model-alternate-remove'; remove.textContent = 'Remove'; remove.addEventListener('click', () => { const next = readAlternateProfiles(); next.splice(index, 1); renderAlternateProfiles(next); }); heading.append(title, remove); const fields = document.createElement('div'); fields.className = 'model-alternate-fields'; const makeLabel = (text, field, type, value, placeholder) => { const label = document.createElement('label'); label.className = field === 'endpoint' ? 'full' : ''; label.textContent = text; const input = document.createElement(type === 'select' ? 'select' : 'input'); input.dataset.field = field; if (type === 'select') { for (const [name, labelText] of [['auto', 'Auto detect'], ['openai-chat', 'OpenAI Chat'], ['openai-responses', 'OpenAI Responses'], ['anthropic-messages', 'Anthropic Messages']]) input.add(new Option(labelText, name)); input.value = value || 'auto'; } else { input.type = type; input.value = value || ''; input.placeholder = placeholder || ''; input.autocomplete = type === 'password' ? 'new-password' : 'off'; } label.append(input); return label; }; fields.append(makeLabel('API endpoint', 'endpoint', 'url', profile.endpoint, 'https://api.example.com/v1'), makeLabel('API key', 'apiKey', 'password', '', profile.hasApiKey ? 'Leave blank to keep saved key' : 'Optional'), makeLabel('Model name', 'model', 'text', profile.model, 'e.g. smaller-reviewer'), makeLabel('Protocol', 'protocol', 'select', profile.protocol, '')); row.append(heading, fields); container.append(row); } $('model-add-alternate').disabled = profiles.length >= 3; }
   function emptyModelProfile() { return { endpoint: '', model: '', protocol: 'auto', configured: false, hasApiKey: false }; }
   function publicProfile(settings, name) { return settings?.profiles?.[name] || (name === 'coding' ? { ...settings, alternates: settings?.alternates || [] } : settings) || emptyModelProfile(); }
   function profileFieldIds(name) { return name === 'interview' ? { endpoint: 'model-endpoint', apiKey: 'model-api-key', model: 'model-name', protocol: 'model-protocol' } : { endpoint: `model-${name}-endpoint`, apiKey: `model-${name}-api-key`, model: `model-${name}-name`, protocol: `model-${name}-protocol` }; }
   function readModelProfile(name) { if (name === 'interview') return { endpoint: $('model-endpoint').value.trim(), apiKey: $('model-api-key').value, model: $('model-name').value.trim(), protocol: $('model-protocol').value }; const ids = profileFieldIds(name); return { endpoint: $(ids.endpoint).value.trim(), apiKey: $(ids.apiKey).value, model: $(ids.model).value.trim(), protocol: $(ids.protocol).value, ...(name === 'coding' ? { alternates: readAlternateProfiles() } : {}) }; }
-  function renderModelProfile(settings, name) { const profile = publicProfile(settings, name); const ids = profileFieldIds(name); $(ids.endpoint).value = profile.endpoint || ''; $(ids.model).value = profile.model || ''; $(ids.protocol).value = profile.protocol || 'auto'; $(ids.apiKey).value = ''; $(ids.apiKey).placeholder = profile.hasApiKey ? 'Leave blank to keep the saved key' : 'Optional; stays local'; const status = $(`model-${name}-connection-status`); if (status) { status.textContent = profile.configured ? 'Connection not tested in this session.' : 'Enter settings, then test the connection.'; status.className = 'muted model-connection-status'; } }
-  function renderModelSettings(settings) { state.modelSettings = settings || { endpoint: '', model: '', protocol: 'auto', configured: false, hasApiKey: false, alternates: [], profiles: {} }; for (const name of ['interview', 'coding', 'transcription']) renderModelProfile(state.modelSettings, name); renderAlternateProfiles(publicProfile(state.modelSettings, 'coding').alternates || state.modelSettings.alternates || []); $('model-settings-badge').textContent = state.modelSettings.configured ? 'Configured' : 'Not configured'; $('model-settings-badge').className = `badge${state.modelSettings.configured ? ' active' : ''}`; const profileCount = Object.values(state.modelSettings.profiles || {}).filter((profile) => profile.configured).length; $('model-settings-status').textContent = state.modelSettings.configured ? `${profileCount} model profile${profileCount === 1 ? '' : 's'} configured${state.modelSettings.profiles?.coding?.alternates?.length ? ` · ${state.modelSettings.profiles.coding.alternates.length} comparison model${state.modelSettings.profiles.coding.alternates.length === 1 ? '' : 's'}` : ''}.` : 'No model API configured.'; renderSetupGuide(); }
+  function renderModelConnectionStatus(name, profile = publicProfile(state.modelSettings || {}, name)) {
+    const status = $(`model-${name}-connection-status`);
+    if (!status) return;
+    const readiness = modelProfileReadiness(profile);
+    const connection = state.modelConnection[name];
+    status.className = 'muted model-connection-status';
+    if (connection?.state === 'pending') {
+      status.classList.add('pending');
+      status.textContent = 'Testing model connection…';
+      return;
+    }
+    if (connection?.state === 'success') {
+      status.classList.add('success');
+      status.textContent = `Connection succeeded · ${connection.protocol || 'model provider'}${Number.isFinite(connection.latencyMs) ? ` · ${connection.latencyMs} ms` : ''}.`;
+      return;
+    }
+    if (connection?.state === 'failure') {
+      status.classList.add('failure');
+      status.textContent = connection.message || 'Model connection failed.';
+      return;
+    }
+    if (connection?.state === 'dirty') {
+      status.classList.add('dirty');
+      status.textContent = 'Unsaved changes — save this profile before testing again.';
+      return;
+    }
+    if (!readiness.ready) {
+      status.classList.add('incomplete');
+      status.textContent = `${readiness.label} — ${readiness.detail}`;
+      return;
+    }
+    status.textContent = profile.configured ? 'Saved configuration not tested in this session.' : readiness.detail;
+  }
+  function renderModelProfile(settings, name) {
+    const profile = publicProfile(settings, name);
+    const ids = profileFieldIds(name);
+    $(ids.endpoint).value = profile.endpoint || '';
+    $(ids.model).value = profile.model || '';
+    $(ids.protocol).value = profile.protocol || 'auto';
+    $(ids.apiKey).value = '';
+    $(ids.apiKey).placeholder = profile.hasApiKey ? 'Leave blank to keep the saved key' : 'Optional; stays local';
+    renderModelConnectionStatus(name, profile);
+  }
+  function renderModelSettings(settings) {
+    state.modelSettings = settings || { endpoint: '', model: '', protocol: 'auto', configured: false, hasApiKey: false, alternates: [], profiles: {} };
+    state.modelConnection = { interview: null, coding: null, transcription: null };
+    for (const name of ['interview', 'coding', 'transcription']) renderModelProfile(state.modelSettings, name);
+    renderAlternateProfiles(publicProfile(state.modelSettings, 'coding').alternates || state.modelSettings.alternates || []);
+    const profiles = state.modelSettings.profiles || {};
+    const savedCount = Object.values(profiles).filter((profile) => profile?.configured).length;
+    const readyCount = Object.values(profiles).filter((profile) => profileIsComplete(profile)).length;
+    const coreReady = ['interview', 'coding'].every((name) => profileIsComplete(profiles[name]));
+    const allReady = ['interview', 'coding', 'transcription'].every((name) => profileIsComplete(profiles[name]));
+    const badge = $('model-settings-badge');
+    badge.textContent = allReady ? 'All ready' : coreReady ? 'Core ready' : savedCount ? `${savedCount} saved` : 'Not configured';
+    badge.className = `badge${readyCount ? ' active' : ''}`;
+    const comparisonCount = profiles.coding?.alternates?.length || 0;
+    $('model-settings-status').textContent = readyCount ? `${readyCount} model profile${readyCount === 1 ? '' : 's'} ready${savedCount > readyCount ? ` · ${savedCount - readyCount} incomplete` : ''}${comparisonCount ? ` · ${comparisonCount} comparison model${comparisonCount === 1 ? '' : 's'}` : ''}.` : savedCount ? `${savedCount} model profile${savedCount === 1 ? '' : 's'} saved but incomplete.` : 'No model API configured.';
+    renderSetupGuide();
+  }
   function renderKnowledge(snapshot) { state.knowledge = snapshot || { documents: [], settings: { enabled: true } }; const documents = Array.isArray(state.knowledge.documents) ? state.knowledge.documents : []; const settings = state.knowledge.settings || {}; const badge = $('knowledge-badge'); const checkbox = $('knowledge-enabled'); const list = $('knowledge-list'); badge.textContent = documents.length ? `${documents.length} document${documents.length === 1 ? '' : 's'}` : 'No documents'; badge.className = `badge${documents.length ? ' active' : ''}`; checkbox.checked = settings.enabled !== false; list.replaceChildren(); $('knowledge-status').textContent = documents.length ? `${documents.length} local document${documents.length === 1 ? '' : 's'} · context ${checkbox.checked ? 'enabled' : 'disabled'}.` : 'No local documents imported.'; if (!documents.length) { const empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = 'No local documents yet.'; list.append(empty); return; } for (const document of documents) { const item = document.createElement('li'); const details = document.createElement('span'); details.textContent = `${document.sourceName} · ${document.chars} chars · ${document.chunks} chunks`; const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger knowledge-delete'; remove.textContent = 'Remove'; remove.addEventListener('click', async () => { remove.disabled = true; const result = await call('knowledge.delete', { id: document.id }); if (result) renderKnowledge(result); }); const title = document.createElement('strong'); title.textContent = document.title; item.append(title, details, remove); list.append(item); } }
   function renderCareer(board) { const applications = Array.isArray(board?.applications) ? board.applications : []; const offers = Array.isArray(board?.offers) ? board.offers : []; const applicationList = $('application-list'); const offerList = $('offer-list'); applicationList.replaceChildren(); offerList.replaceChildren(); $('career-status').textContent = `${applications.length} applications · ${offers.length} offers · stored locally`; if (!applications.length) { const empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = 'No applications yet.'; applicationList.append(empty); } for (const application of applications) { const item = document.createElement('li'); const content = document.createElement('span'); const title = document.createElement('strong'); title.textContent = `${application.company} · ${application.role}`; const detail = document.createElement('small'); detail.textContent = `${application.stage}${application.nextAction ? ` · next: ${application.nextAction}` : ''}`; content.append(title, detail); const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger career-delete'; remove.textContent = 'Remove'; remove.addEventListener('click', async () => { const result = await call('career.delete-application', { id: application.id }); if (result) renderCareer(result); }); item.append(content, remove); applicationList.append(item); } if (!offers.length) { const empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = 'No offers yet.'; offerList.append(empty); } for (const offer of offers) { const item = document.createElement('li'); const content = document.createElement('span'); const title = document.createElement('strong'); title.textContent = `${offer.company} · ${offer.role}`; const detail = document.createElement('small'); detail.textContent = [offer.compensation, offer.deadline && `deadline ${offer.deadline}`].filter(Boolean).join(' · ') || 'Offer details not added'; content.append(title, detail); const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger career-delete'; remove.textContent = 'Remove'; remove.addEventListener('click', async () => { const result = await call('career.delete-offer', { id: offer.id }); if (result) renderCareer(result); }); item.append(content, remove); offerList.append(item); } }
   function careerDeadlineMeta(deadline, status = '') {
@@ -426,10 +493,41 @@
   $('model-add-alternate').addEventListener('click', () => { const profiles = readAlternateProfiles(); if (profiles.length < 3) { profiles.push({ endpoint: '', apiKey: '', model: '', protocol: 'auto' }); renderAlternateProfiles(profiles); $('model-alternates').parentElement.open = true; } });
   $('model-settings-form').addEventListener('submit', async (event) => { event.preventDefault(); const button = $('model-settings-save'); button.disabled = true; const result = await call('settings.save-model', { profiles: { interview: readModelProfile('interview'), coding: readModelProfile('coding'), transcription: readModelProfile('transcription') } }); if (result) { renderModelSettings(result); $('model-settings-status').textContent = 'Model profiles saved and active now.'; error(''); await refreshCapabilities(); } button.disabled = false; });
   $('model-copy-profile').addEventListener('click', () => { const source = readModelProfile('interview'); for (const name of ['coding', 'transcription']) { const ids = profileFieldIds(name); $(ids.endpoint).value = source.endpoint; $(ids.model).value = source.model; $(ids.protocol).value = source.protocol; } $('model-settings-status').textContent = 'Interview endpoint, model and protocol copied to the other profiles. API keys remain unchanged.'; });
-  async function testModelProfile(name, buttonId, statusId) { const button = $(buttonId); const status = $(statusId); button.disabled = true; status.className = 'muted model-connection-status pending'; status.textContent = 'Testing model connection…'; try { const result = await window.localRebuild.invoke('settings.test-model', { profile: name, ...readModelProfile(name) }); if (result?.ok === false) throw new Error(result.error?.message || 'Model connection failed.'); status.className = 'muted model-connection-status success'; status.textContent = `Connection succeeded · ${result.protocol || 'model provider'}${Number.isFinite(result.latencyMs) ? ` · ${result.latencyMs} ms` : ''}.`; error(''); } catch (cause) { status.className = 'muted model-connection-status failure'; status.textContent = cause.message || 'Model connection failed.'; } finally { button.disabled = false; } }
+  async function testModelProfile(name, buttonId, statusId) {
+    const button = $(buttonId);
+    const profile = readModelProfile(name);
+    const readiness = modelProfileReadiness({ ...profile, hasApiKey: Boolean(profile.apiKey) || Boolean(publicProfile(state.modelSettings || {}, name).hasApiKey) });
+    if (!readiness.ready) {
+      state.modelConnection[name] = { state: 'failure', message: `${readiness.label} — ${readiness.detail}` };
+      renderModelConnectionStatus(name, profile);
+      return;
+    }
+    button.disabled = true;
+    state.modelConnection[name] = { state: 'pending' };
+    renderModelConnectionStatus(name, profile);
+    try {
+      const result = await window.localRebuild.invoke('settings.test-model', { profile: name, ...profile });
+      if (result?.ok === false) throw new Error(result.error?.message || 'Model connection failed.');
+      state.modelConnection[name] = { state: 'success', protocol: result.protocol, latencyMs: result.latencyMs };
+      renderModelConnectionStatus(name, profile);
+      error('');
+    } catch (cause) {
+      state.modelConnection[name] = { state: 'failure', message: cause.message || 'Model connection failed.' };
+      renderModelConnectionStatus(name, profile);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  function markModelProfileDirty(name) {
+    state.modelConnection[name] = { state: 'dirty' };
+    renderModelConnectionStatus(name, readModelProfile(name));
+    renderSetupGuide();
+  }
   $('model-settings-test').addEventListener('click', () => testModelProfile('interview', 'model-settings-test', 'model-interview-connection-status'));
   $('model-coding-settings-test').addEventListener('click', () => testModelProfile('coding', 'model-coding-settings-test', 'model-coding-connection-status'));
   $('model-transcription-settings-test').addEventListener('click', () => testModelProfile('transcription', 'model-transcription-settings-test', 'model-transcription-connection-status'));
+  for (const name of ['interview', 'coding', 'transcription']) { const ids = profileFieldIds(name); for (const id of Object.values(ids)) { $(id).addEventListener('input', () => markModelProfileDirty(name)); $(id).addEventListener('change', () => markModelProfileDirty(name)); } }
+  $('model-copy-profile').addEventListener('click', () => { markModelProfileDirty('coding'); markModelProfileDirty('transcription'); });
   $('model-settings-clear').addEventListener('click', async () => { const result = await call('settings.clear-model'); if (result) { renderModelSettings(result); $('model-settings-status').textContent = 'Saved model API cleared.'; error(''); await refreshCapabilities(); } });
   window.addEventListener('pagehide', () => { microphone.dispose(); systemAudio.dispose(); });
   window.addEventListener('beforeunload', () => { microphone.dispose(); systemAudio.dispose(); });

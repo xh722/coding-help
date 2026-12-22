@@ -76,6 +76,7 @@ button { border: 0; border-radius: 8px; padding: 10px 14px; background: #78a6ff;
 .model-connection-status.pending { color: #f2ca75; }
 .model-connection-status.success { color: #9be1b8; }
 .model-connection-status.failure { color: #ffb8c0; }
+.model-connection-status.incomplete, .model-connection-status.dirty { color: #f2ca75; }
 .login-help { margin-top: 10px; line-height: 1.5; }
 .update-card { border-color: #354b70; }
 .update-details { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #111722; }
