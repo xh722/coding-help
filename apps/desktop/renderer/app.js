@@ -519,20 +519,49 @@
   $('interview-ask').addEventListener('click', async () => { const question = $('interview-question').value.trim(); if (!question) { $('interview-status').textContent = 'Enter a question first.'; return; } $('interview-ask').disabled = true; $('interview-cancel').disabled = false; $('interview-status').textContent = 'Generating coaching suggestion…'; const result = await call('interview.suggest', { text: question, language: $('language').value.trim() }); if (!result) { $('interview-ask').disabled = false; $('interview-cancel').disabled = true; } });
   $('interview-cancel').addEventListener('click', async () => { const result = await call('suggestion.cancel'); if (result?.cancelled) { $('interview-ask').disabled = false; $('interview-cancel').disabled = true; $('interview-status').textContent = 'Coaching stopped.'; } });
   $('model-add-alternate').addEventListener('click', () => { const profiles = readAlternateProfiles(); if (profiles.length < 3) { profiles.push({ endpoint: '', apiKey: '', model: '', protocol: 'auto' }); renderAlternateProfiles(profiles); $('model-alternates').parentElement.open = true; } });
-  $('model-settings-form').addEventListener('submit', async (event) => { event.preventDefault(); const button = $('model-settings-save'); button.disabled = true; const result = await call('settings.save-model', { profiles: { interview: readModelProfile('interview'), coding: readModelProfile('coding'), transcription: readModelProfile('transcription') } }); if (result) { renderModelSettings(result); $('model-settings-status').textContent = 'Model profiles saved and active now.'; error(''); await refreshCapabilities(); } button.disabled = false; });
+  function modelSettingsPayload() { return { profiles: { interview: readModelProfile('interview'), coding: readModelProfile('coding'), transcription: readModelProfile('transcription') } }; }
+  async function saveModelProfiles({ verifyCore = false } = {}) {
+    const buttons = [$('model-settings-save'), $('model-verify-core')].filter(Boolean);
+    buttons.forEach((button) => { button.disabled = true; });
+    $('model-settings-status').textContent = verifyCore ? 'Saving profiles before testing…' : 'Saving model profiles…';
+    try {
+      const result = await call('settings.save-model', modelSettingsPayload());
+      if (!result) return false;
+      renderModelSettings(result);
+      error('');
+      await refreshCapabilities();
+      if (!verifyCore) {
+        $('model-settings-status').textContent = 'Model profiles saved and active now.';
+        return true;
+      }
+      $('model-settings-status').textContent = 'Profiles saved. Testing Interview + Coding…';
+      const checks = [
+        await testModelProfile('interview', 'model-settings-test', 'model-interview-connection-status'),
+        await testModelProfile('coding', 'model-coding-settings-test', 'model-coding-connection-status'),
+      ];
+      const passed = checks.every(Boolean);
+      $('model-settings-status').textContent = passed
+        ? 'Core profiles saved and connection tests passed. Transcription remains optional.'
+        : 'Profiles saved. Fix the highlighted Interview or Coding profile and test again.';
+      return passed;
+    } finally {
+      buttons.forEach((button) => { button.disabled = false; });
+    }
+  }
+  $('model-settings-form').addEventListener('submit', async (event) => { event.preventDefault(); await saveModelProfiles(); });
   $('model-copy-profile').addEventListener('click', () => { const source = readModelProfile('interview'); for (const name of ['coding', 'transcription']) { const ids = profileFieldIds(name); $(ids.endpoint).value = source.endpoint; $(ids.model).value = source.model; $(ids.protocol).value = source.protocol; } $('model-settings-status').textContent = 'Interview endpoint, model and protocol copied to the other profiles. API keys remain unchanged.'; });
   async function testModelProfile(name, buttonId, statusId) {
     const button = $(buttonId);
     const profile = readModelProfile(name);
     if (state.modelConnection[name]?.state === 'dirty') {
       renderModelConnectionStatus(name, profile);
-      return;
+      return false;
     }
     const readiness = modelProfileReadiness({ ...profile, hasApiKey: Boolean(profile.apiKey) || Boolean(publicProfile(state.modelSettings || {}, name).hasApiKey) });
     if (!readiness.ready) {
       state.modelConnection[name] = { state: 'failure', message: `${readiness.label} — ${readiness.detail}` };
       renderModelConnectionStatus(name, profile);
-      return;
+      return false;
     }
     button.disabled = true;
     state.modelConnection[name] = { state: 'pending' };
@@ -544,9 +573,11 @@
       else state.modelConnection[name] = { state: 'success', protocol: result.protocol, latencyMs: result.latencyMs };
       renderModelConnectionStatus(name, profile);
       error('');
+      return true;
     } catch (cause) {
       state.modelConnection[name] = { state: 'failure', message: cause.message || 'Model connection failed.' };
       renderModelConnectionStatus(name, profile);
+      return false;
     } finally {
       button.disabled = false;
     }
@@ -559,6 +590,7 @@
   $('model-settings-test').addEventListener('click', () => testModelProfile('interview', 'model-settings-test', 'model-interview-connection-status'));
   $('model-coding-settings-test').addEventListener('click', () => testModelProfile('coding', 'model-coding-settings-test', 'model-coding-connection-status'));
   $('model-transcription-settings-test').addEventListener('click', () => testModelProfile('transcription', 'model-transcription-settings-test', 'model-transcription-connection-status'));
+  $('model-verify-core').addEventListener('click', async () => { await saveModelProfiles({ verifyCore: true }); });
   for (const name of ['interview', 'coding', 'transcription']) { const ids = profileFieldIds(name); for (const id of Object.values(ids)) { $(id).addEventListener('input', () => markModelProfileDirty(name)); $(id).addEventListener('change', () => markModelProfileDirty(name)); } }
   $('model-copy-profile').addEventListener('click', () => { markModelProfileDirty('coding'); markModelProfileDirty('transcription'); });
   $('model-settings-clear').addEventListener('click', async () => { const result = await call('settings.clear-model'); if (result) { renderModelSettings(result); $('model-settings-status').textContent = 'Saved model API cleared.'; error(''); await refreshCapabilities(); } });

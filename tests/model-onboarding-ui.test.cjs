@@ -70,3 +70,13 @@ test('model onboarding blocks connection tests for unsaved profile edits', () =>
   assert.match(app, /state\.modelConnection\[name\]\?\.state === 'dirty'/);
   assert.match(app, /save this profile before testing again/);
 });
+
+test('model onboarding exposes one-click save and core profile verification', () => {
+  assert.match(html, /id="model-verify-core"[^>]*type="button"/);
+  assert.match(html, /Save and test Interview \+ Coding/);
+  assert.match(app, /async function saveModelProfiles/);
+  assert.match(app, /settings\.save-model/);
+  assert.match(app, /testModelProfile\('interview'/);
+  assert.match(app, /testModelProfile\('coding'/);
+  assert.match(app, /Transcription remains optional/);
+});
